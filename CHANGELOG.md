@@ -7,6 +7,8 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+## [2.11.0] – 2026-11-30
+
 ### Neu
 - Suche: durchsucht immer den ganzen Tresor, auch die Namen von Abteilungen und Ordnern (passt ein Name, erscheinen alle Einträge darin, auch aus Unterordnern). Treffer sind orange markiert; in der Seitenleiste werden Abteilungen und Ordner mit Treffern aufgeklappt, kräftig bei passendem Namen, dezent mit Trefferzahl bei passenden Einträgen. Ein Klick auf einen Ordner grenzt die laufende Suche darauf ein.
 
