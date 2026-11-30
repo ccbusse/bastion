@@ -7,6 +7,8 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+## [2.10.1] – 2026-11-30
+
 ### Abhängigkeiten
 - Aktualisierte Basis-Images: Debian (App und Caddy), Postgres 17.12 (Datenbank und Backup, nur Systempakete, gleiche Postgres-Version), Node und .NET SDK für den Build.
 - vite 8.4.0, lucide-react 1.81.0, @tanstack/react-query 5.108.4, i18next 27.2.9, react-router 8.5.3; im Release-Workflow cosign-installer 4.1.4.
