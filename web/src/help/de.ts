@@ -73,6 +73,13 @@ export const articlesDe: Article[] = [
         'Speichern. Alle Felder werden vorher in Ihrem Browser verschlüsselt.',
       ] },
       { tip: 'Im Feld **2FA-Secret (TOTP)** können Sie das Secret oder die otpauth://-Adresse eines Dienstes hinterlegen. Bastion zeigt dann die aktuellen 2FA-Codes an, wie eine Authenticator-App.' },
+      { h: 'Suchen' },
+      { p: 'Die Suche oben in der Liste durchsucht immer den ganzen Tresor: Name, Benutzername, URL, Dienst, Host und Bankname der Einträge sowie die Namen von Abteilungen und Ordnern. Passt ein Abteilungs- oder Ordnername, erscheinen alle Einträge darin, auch aus Unterordnern. Notizen werden nicht durchsucht.' },
+      { list: [
+        'Treffer sind **orange** markiert. Einträge, die selbst passen, sind zusätzlich orange hinterlegt.',
+        'Links werden Abteilungen und Ordner mit Treffern aufgeklappt: kräftig orange, wenn ihr Name passt, dezent mit Trefferzahl, wenn nur Einträge darin passen.',
+        'Ein Klick auf einen Ordner grenzt die laufende Suche auf diesen Ordner und seine Unterordner ein, **Alle Einträge** hebt die Eingrenzung wieder auf.',
+      ] },
       { h: 'Wer sieht was?' },
       { p: 'In Unternehmensordnern bestimmen Rollen, was Sie dürfen:' },
       { list: [

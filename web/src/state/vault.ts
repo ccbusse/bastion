@@ -520,11 +520,12 @@ export function useStructure() {
   return useQuery({ queryKey: ['structure'], queryFn: () => get<StructureInfo>('/structure'), enabled: !!info.tenant });
 }
 
-/** Alle zugänglichen Einträge, im Browser entschlüsselt. */
-export function useVaultItems() {
+/** Alle zugänglichen Einträge, im Browser entschlüsselt. enabled=false: nur bereits geladene Daten, keine neue Anfrage. */
+export function useVaultItems(enabled = true) {
   const { info, keys } = useUnlocked();
   return useQuery({
     queryKey: ['items'],
+    enabled,
     queryFn: async (): Promise<DecryptedItem[]> => {
       const [cache, items] = await Promise.all([loadFolderKeys(info, keys), get<EncryptedItem[]>('/items')]);
       const out = await Promise.all(

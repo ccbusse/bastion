@@ -295,3 +295,39 @@ html:not(.dark) .auth-panel button[type='submit']:not(:disabled):hover {
     color: #333;
   }
 }
+
+/*
+ * Suchtreffer (orange): .search-mark für den gefundenen Text, .search-row für Einträge mit eigenem Treffer,
+ * .search-nav-strong / .search-nav-soft für Abteilungen und Ordner in der (immer dunklen) Seitenleiste:
+ * kräftig bei passendem Namen, dezent wenn nur Einträge darin passen.
+ */
+.search-mark {
+  border-radius: 2px;
+  background-color: #fdba74;
+  color: #431407;
+  padding: 0 1px;
+}
+.search-row {
+  background-color: #fff7ed;
+  box-shadow: inset 3px 0 0 #f97316;
+}
+html.dark .search-row {
+  background-color: #2b1a0c;
+}
+.search-nav-strong {
+  background-color: rgb(249 115 22 / 0.22);
+  box-shadow: inset 2px 0 0 #fb923c;
+  color: #fff;
+}
+.search-nav-soft {
+  background-color: rgb(249 115 22 / 0.08);
+}
+.search-count {
+  border-radius: 9999px;
+  background-color: rgb(249 115 22 / 0.2);
+  color: #fdba74;
+  padding: 0 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
