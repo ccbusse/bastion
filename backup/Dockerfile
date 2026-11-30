@@ -2,7 +2,7 @@
 # Automatisches Datenbank-Backup: pg_dump, verschlüsselt mit age für einen oder mehrere öffentliche Schlüssel.
 # Gleiches Basis-Image wie der Dienst "db" in compose.yml (pg_dump passend zur Server-Hauptversion 17).
 # Basis-Image per Digest fixiert. Aktualisieren: Digest des neuen Tags eintragen (Dependabot macht das wöchentlich).
-FROM postgres:17-trixie@sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac
+FROM postgres:17-trixie@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
 # Sicherheitsupdates von Debian einspielen; gosu (Rechtewechsel beim Start des Datenbank-Servers) wird hier nicht gebraucht.
 RUN apt-get update \
  && apt-get upgrade -y \
