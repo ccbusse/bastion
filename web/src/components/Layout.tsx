@@ -43,7 +43,10 @@ import { LanguageSwitch } from './LanguageSwitch';
 import { ThemeToggle } from './ThemeToggle';
 import { useTheme } from '../lib/theme';
 import { Logo } from './Logo';
+import type { VaultSearch } from '../lib/search';
 import type { FolderInfo } from '../lib/types';
+import { useVaultSearch } from '../state/search';
+import { Highlight } from './Highlight';
 import { cx, useErrorMessage } from './ui';
 
 function NavItem({ to, icon, children, active, indent, tour }: { to: string; icon: ReactNode; children: ReactNode; active?: boolean; indent?: boolean; tour?: string }) {
@@ -66,9 +69,21 @@ function NavItem({ to, icon, children, active, indent, tour }: { to: string; ico
   );
 }
 
-/** Aufklappbarer Ordnerbaum einer Abteilung. Unterordner sind eingeklappt, außer auf dem Weg zum aktuellen Ordner. */
-function FolderNav({ folders, current }: { folders: FolderInfo[]; current: string | null }) {
+/**
+ * Auf-/Zuklapp-Zustand während einer Suche, getrennt vom normalen Zustand und nur für genau diesen Suchbegriff.
+ * Nach dem Leeren der Suche ist der vorherige Zustand unverändert wieder da.
+ */
+function useSearchToggles(q: string) {
+  const [state, setState] = useState<{ q: string; open: Record<string, boolean> }>({ q: '', open: {} });
+  const open = state.q === q ? state.open : {};
+  const set = (id: string, value: boolean) => setState({ q, open: { ...open, [id]: value } });
+  return [open, set] as const;
+}
+
+/** Aufklappbarer Ordnerbaum einer Abteilung. Unterordner sind eingeklappt, außer auf dem Weg zum aktuellen Ordner oder zu einem Suchtreffer. */
+function FolderNav({ folders, current, search, qs }: { folders: FolderInfo[]; current: string | null; search: VaultSearch; qs: string }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [searchOpen, setSearchOpen] = useSearchToggles(search.q);
   const ic = 'h-4 w-4';
   const byId = useMemo(() => new Map(folders.map((f) => [f.id, f])), [folders]);
   const withChildren = useMemo(() => new Set(folders.map((f) => f.parentId).filter(Boolean)), [folders]);
@@ -77,7 +92,9 @@ function FolderNav({ folders, current }: { folders: FolderInfo[]; current: strin
     for (let id = current ? (byId.get(current)?.parentId ?? null) : null; id; id = byId.get(id)?.parentId ?? null) s.add(id);
     return s;
   }, [byId, current]);
-  const isOpen = (id: string) => open[id] ?? onPath.has(id);
+  const baseOpen = (id: string) => open[id] ?? onPath.has(id);
+  const isOpen = (id: string) => (search.q ? (searchOpen[id] ?? (search.folderOpen.has(id) || baseOpen(id))) : baseOpen(id));
+  const setFolderOpen = (id: string, value: boolean) => (search.q ? setSearchOpen(id, value) : setOpen((o) => ({ ...o, [id]: value })));
   const shown = folders.filter((f) => {
     for (let p = f.parentId; p; p = byId.get(p)?.parentId ?? null) if (!isOpen(p)) return false;
     return true;
@@ -86,10 +103,16 @@ function FolderNav({ folders, current }: { folders: FolderInfo[]; current: strin
     <>
       {shown.map((f) => {
         const canView = f.permissions.includes('vault.view');
+        const hits = search.folderHits.get(f.id) ?? 0;
+        // Kräftig: Name passt; dezent: nur Einträge darin passen
+        const mark = search.folderMatch.has(f.id) ? 'search-nav-strong' : hits ? 'search-nav-soft' : '';
         const label = (
           <>
             <span className="shrink-0 opacity-80">{f.hasKey ? <Folder className={ic} /> : <FolderLock className={ic} />}</span>
-            <span className="truncate">{f.name}</span>
+            <span className="min-w-0 flex-1 truncate">
+              <Highlight text={f.name} q={search.q} />
+            </span>
+            {hits > 0 && <span className="search-count shrink-0">{hits}</span>}
           </>
         );
         return (
@@ -99,7 +122,7 @@ function FolderNav({ folders, current }: { folders: FolderInfo[]; current: strin
                 type="button"
                 aria-label={f.name}
                 aria-expanded={isOpen(f.id)}
-                onClick={() => setOpen((o) => ({ ...o, [f.id]: !isOpen(f.id) }))}
+                onClick={() => setFolderOpen(f.id, !isOpen(f.id))}
                 className="ml-1.5 shrink-0 rounded p-0.5 text-brand-300 hover:bg-white/10 hover:text-white"
               >
                 {isOpen(f.id) ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
@@ -109,11 +132,12 @@ function FolderNav({ folders, current }: { folders: FolderInfo[]; current: strin
             )}
             {canView ? (
               <NavLink
-                to={`/vault?f=${f.id}`}
-                onClick={() => withChildren.has(f.id) && setOpen((o) => ({ ...o, [f.id]: true }))}
+                to={`/vault?f=${f.id}${qs}`}
+                onClick={() => withChildren.has(f.id) && setFolderOpen(f.id, true)}
                 className={cx(
                   'flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm transition-colors',
                   current === f.id ? 'bg-white/10 font-medium text-white' : 'text-brand-200 hover:bg-white/5 hover:text-white',
+                  mark,
                 )}
                 end
               >
@@ -121,8 +145,8 @@ function FolderNav({ folders, current }: { folders: FolderInfo[]; current: strin
               </NavLink>
             ) : (
               <span
-                onClick={() => withChildren.has(f.id) && setOpen((o) => ({ ...o, [f.id]: true }))}
-                className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-1.5 py-1.5 text-sm text-brand-400"
+                onClick={() => withChildren.has(f.id) && setFolderOpen(f.id, true)}
+                className={cx('flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm text-brand-400', mark)}
               >
                 {label}
               </span>
@@ -272,13 +296,18 @@ function VaultNav() {
   const location = useLocation();
   const current = location.pathname === '/vault' ? (params.get('f') ?? 'all') : null;
   const [open, setOpen] = useState<Record<string, boolean>>({});
+  const search = useVaultSearch();
+  const [searchOpen, setSearchOpen] = useSearchToggles(search.q);
+  // Links behalten den Suchbegriff: ein Klick grenzt die laufende Suche auf diesen Bereich ein
+  const rawQuery = search.q ? (params.get('q') ?? '') : '';
+  const qs = rawQuery ? `&q=${encodeURIComponent(rawQuery)}` : '';
   const ic = 'h-4 w-4';
   return (
     <Section title={t('nav.vault')} first tour="nav-vault">
-      <NavItem to="/vault" icon={<Layers className={ic} />} active={current === 'all'}>
+      <NavItem to={rawQuery ? `/vault?q=${encodeURIComponent(rawQuery)}` : '/vault'} icon={<Layers className={ic} />} active={current === 'all'}>
         {t('nav.allItems')}
       </NavItem>
-      <NavItem to="/vault?f=personal" icon={<User className={ic} />} active={current === 'personal'}>
+      <NavItem to={`/vault?f=personal${qs}`} icon={<User className={ic} />} active={current === 'personal'}>
         {t('nav.personal')}
       </NavItem>
       <NavItem to="/trash" icon={<Trash2 className={ic} />}>
@@ -289,23 +318,29 @@ function VaultNav() {
           <p className="mx-1 mt-3 border-t border-white/10 px-1.5 pb-2 pt-3 text-[11px] font-semibold uppercase tracking-wider text-brand-400">{t('nav.departments')}</p>
           <div className="space-y-1.5">
             {structure.data.departments.map((d) => {
-              // Eingeklappt, außer der aktuell gewählte Ordner liegt in dieser Abteilung
-              const expanded = open[d.id] ?? d.folders.some((f) => f.id === current);
+              // Eingeklappt, außer der aktuell gewählte Ordner liegt in dieser Abteilung oder die Suche hat darin etwas gefunden
+              const base = open[d.id] ?? d.folders.some((f) => f.id === current);
+              const expanded = search.q ? (searchOpen[d.id] ?? (search.deptOpen.has(d.id) || base)) : base;
+              const hits = search.deptHits.get(d.id) ?? 0;
+              const mark = search.deptMatch.has(d.id) ? 'search-nav-strong' : hits ? 'search-nav-soft' : '';
               return (
                 <div key={d.id} className="mx-0.5 rounded-lg bg-white/[0.04] p-0.5">
                   <button
                     type="button"
                     aria-expanded={expanded}
-                    onClick={() => setOpen((o) => ({ ...o, [d.id]: !expanded }))}
-                    className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-white hover:bg-white/5"
+                    onClick={() => (search.q ? setSearchOpen(d.id, !expanded) : setOpen((o) => ({ ...o, [d.id]: !expanded })))}
+                    className={cx('flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-white hover:bg-white/5', mark)}
                   >
                     <Building2 className={cx(ic, 'shrink-0 text-brand-300')} />
-                    <span className="min-w-0 flex-1 truncate">{d.name}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      <Highlight text={d.name} q={search.q} />
+                    </span>
+                    {hits > 0 && <span className="search-count shrink-0">{hits}</span>}
                     {expanded ? <ChevronDown className="h-3.5 w-3.5 shrink-0 text-brand-300" /> : <ChevronRight className="h-3.5 w-3.5 shrink-0 text-brand-300" />}
                   </button>
                   {expanded && (
                     <div className="pb-1 pl-3">
-                      {d.folders.length ? <FolderNav folders={d.folders} current={current} /> : <p className="px-2 py-1 text-xs text-brand-400">{t('structure.noFolders')}</p>}
+                      {d.folders.length ? <FolderNav folders={d.folders} current={current} search={search} qs={qs} /> : <p className="px-2 py-1 text-xs text-brand-400">{t('structure.noFolders')}</p>}
                     </div>
                   )}
                 </div>

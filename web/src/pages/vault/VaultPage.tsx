@@ -2,9 +2,12 @@ import { FolderLock, Plus, RefreshCw, Search, ShieldOff } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
+import { Highlight } from '../../components/Highlight';
 import { Alert, Button, cx, EmptyState, IconButton, Input, Select, Spinner } from '../../components/ui';
 import { ITEM_TYPES, itemSubtitle } from '../../lib/items';
+import { folderWithDescendants, searchableFields, textMatches } from '../../lib/search';
 import type { DecryptedItem, ItemType } from '../../lib/types';
+import { useVaultSearch } from '../../state/search';
 import { useSession } from '../../state/session';
 import { useRefreshVault, useStructure, useVaultItems } from '../../state/vault';
 import { ItemDetail } from './ItemDetail';
@@ -20,7 +23,17 @@ export function VaultPage() {
   const structure = useStructure();
   const refresh = useRefreshVault();
   const writable = useWritableTargets();
-  const [query, setQuery] = useState('');
+  // Suchbegriff in der Adresse (?q=…), damit die Seitenleiste dieselben Treffer markiert
+  const query = params.get('q') ?? '';
+  const search = useVaultSearch();
+  const setQuery = (v: string) => {
+    const next = new URLSearchParams(params);
+    if (v) next.set('q', v);
+    else next.delete('q');
+    // Eine neue Suche sucht immer überall; eingegrenzt wird sie danach per Klick auf einen Ordner
+    if (v && !query) next.delete('f');
+    setParams(next, { replace: true });
+  };
   const [typeFilter, setTypeFilter] = useState<ItemType | ''>('');
   const [editor, setEditor] = useState<{ item?: DecryptedItem } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -36,15 +49,22 @@ export function VaultPage() {
   const currentFolder = filter !== 'all' && filter !== 'personal' ? folderInfo.get(filter) : undefined;
 
   const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    // Während der Suche umfasst ein gewählter Ordner auch seine Unterordner
+    const scope = search.q && filter !== 'all' && filter !== 'personal' ? folderWithDescendants(filter, structure.data) : null;
     return (items.data ?? []).filter((i) => {
       if (filter === 'personal' && !i.personal) return false;
-      if (filter !== 'all' && filter !== 'personal' && i.folderId !== filter) return false;
+      if (filter !== 'all' && filter !== 'personal' && (scope ? !i.folderId || !scope.has(i.folderId) : i.folderId !== filter)) return false;
       if (typeFilter && i.type !== typeFilter) return false;
-      if (!q) return true;
-      return [i.overview.name, i.overview.username, i.overview.url, i.overview.service, i.overview.host, i.overview.bankName].some((v) => v?.toLowerCase().includes(q));
+      return !search.q || search.includes(i);
     });
-  }, [items.data, filter, query, typeFilter]);
+  }, [items.data, filter, typeFilter, search, structure.data]);
+
+  // Ort eines Treffers; während der Suche mit Abteilung, damit Funde aus verschiedenen Abteilungen unterscheidbar sind
+  const searchLocation = (i: DecryptedItem) => {
+    if (i.personal) return t('nav.personal');
+    const f = folderInfo.get(i.folderId!);
+    return f ? `${f.dept} / ${f.name}` : t('vault.folder');
+  };
 
   const selected = visible.find((i) => i.id === selectedId) ?? null;
   const select = (id: string | null) => {
@@ -128,30 +148,52 @@ export function VaultPage() {
             </div>
           ) : visible.length === 0 ? (
             <EmptyState icon={currentFolder && !currentFolder.hasKey ? <FolderLock className="h-10 w-10" /> : <ShieldOff className="h-10 w-10" />} title={t('vault.empty')}>
-              {query ? t('vault.emptySearch') : canCreate ? t('vault.emptyCreate') : null}
+              {search.q ? t('vault.emptySearch') : canCreate ? t('vault.emptyCreate') : null}
             </EmptyState>
           ) : (
             <ul>
-              {visible.map((i) => (
+              {visible.map((i) => {
+                const own = search.itemMatch.has(i.id);
+                const subtitle = itemSubtitle(i);
+                const location = search.q ? searchLocation(i) : filter === 'all' ? locationLabel(i) : '';
+                // Treffer in einem Feld, das in der Zeile nicht zu sehen ist (z. B. Pfad der URL): zusätzlich anzeigen
+                const hidden = own && ![i.overview.name, subtitle].some((v) => textMatches(v, search.q)) ? searchableFields(i).find((v) => textMatches(v, search.q)) : undefined;
+                return (
                 <li key={i.id}>
                   <button
                     type="button"
                     onClick={() => select(i.id)}
-                    className={cx('flex w-full items-center gap-3 border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50', selected?.id === i.id && 'bg-brand-50 hover:bg-brand-50')}
+                    className={cx(
+                      'flex w-full items-center gap-3 border-b border-slate-100 px-4 py-3 text-left hover:bg-slate-50',
+                      selected?.id === i.id ? 'bg-brand-50 hover:bg-brand-50' : own && 'search-row',
+                    )}
                   >
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600">
                       <ItemIcon type={i.type} />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className={cx('truncate text-sm font-medium', i.error ? 'text-red-600' : 'text-slate-900')}>{i.error ? t('vault.decryptError') : i.overview.name}</p>
-                      <p className="truncate text-xs text-slate-500">
-                        {itemSubtitle(i)}
-                        {filter === 'all' && <span className="text-slate-400"> · {locationLabel(i)}</span>}
+                      <p className={cx('truncate text-sm font-medium', i.error ? 'text-red-600' : 'text-slate-900')}>
+                        {i.error ? t('vault.decryptError') : <Highlight text={i.overview.name} q={search.q} />}
                       </p>
+                      <p className="truncate text-xs text-slate-500">
+                        <Highlight text={subtitle} q={search.q} />
+                        {location && (
+                          <span className="text-slate-400">
+                            {subtitle ? ' · ' : ''}
+                            <Highlight text={location} q={search.q} />
+                          </span>
+                        )}
+                      </p>
+                      {hidden && (
+                        <p className="truncate text-xs text-slate-500">
+                          <Highlight text={hidden} q={search.q} />
+                        </p>
+                      )}
                     </div>
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
         </div>

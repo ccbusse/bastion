@@ -73,6 +73,13 @@ export const articlesEn: Article[] = [
         'Save. All fields are encrypted in your browser first.',
       ] },
       { tip: 'In the **2FA secret (TOTP)** field you can store a service’s secret or otpauth:// address. Bastion then shows the current 2FA codes, just like an authenticator app.' },
+      { h: 'Searching' },
+      { p: 'The search at the top of the list always searches the whole vault: name, username, URL, service, host and bank name of entries as well as the names of departments and folders. If a department or folder name matches, all entries in it are shown, including subfolders. Notes are not searched.' },
+      { list: [
+        'Matches are highlighted in **orange**. Entries that match themselves also get an orange background.',
+        'On the left, departments and folders with matches are expanded: strong orange if their name matches, subtle with a match count if only entries inside match.',
+        'Clicking a folder narrows the current search to that folder and its subfolders; **All items** removes the restriction again.',
+      ] },
       { h: 'Who sees what?' },
       { p: 'In company folders, roles define what you may do:' },
       { list: [
