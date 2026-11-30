@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Basis-Images per Digest fixiert (reproduzierbar, Schutz vor ausgetauschten Tags). Aktualisieren: Digest des neuen Tags eintragen.
 # ---------- Web-Client bauen ----------
-FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS web-build
+FROM node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS web-build
 WORKDIR /build/web
 COPY VERSION /build/VERSION
 COPY web/package.json web/package-lock.json ./
@@ -10,7 +10,7 @@ COPY web/ ./
 RUN npm run build
 
 # ---------- Browser-Erweiterung bauen (nutzt die Krypto-Module des Web-Clients) ----------
-FROM node:24-trixie-slim@sha256:af02d57b57719b9657a45199a79264a9437940cd55b3c7b3fc99615654f124a0 AS extension-build
+FROM node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS extension-build
 RUN apt-get update && apt-get install -y --no-install-recommends zip && rm -rf /var/lib/apt/lists/*
 WORKDIR /build/extension
 COPY VERSION /build/VERSION
@@ -26,7 +26,7 @@ RUN npm run build \
 # ---------- Server bauen (C#, .NET 10) ----------
 # Das SDK-Image dient nur zum Kompilieren. Der Server wird "self-contained" veröffentlicht (Laufzeit im Paket) und läuft
 # auf demselben Debian-Basisimage wie Datenbank und Reverse-Proxy; Microsoft bietet für .NET 10 keine Debian-Images an.
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:bef136a371963aaa46ec97882845ef6f54dec15728bb4b128b1c2a400ffbc9b4 AS server-build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS server-build
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 WORKDIR /build/server
 COPY server/global.json server/Directory.Build.props ./
@@ -38,7 +38,7 @@ RUN dotnet publish src/Bastion.Server/Bastion.Server.csproj -c Release -r linux-
  && rm -f /out/appsettings.Development.json
 
 # ---------- Laufzeit-Image (Debian 13) ----------
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2 AS runtime
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS runtime
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates libssl3t64 libstdc++6 tini smbclient \
  && apt-get upgrade -y \
