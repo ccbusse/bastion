@@ -126,7 +126,7 @@ Bastion folgt [Semantic Versioning](https://semver.org/lang/de/): Patch-Versione
 
 **Zurückrollen:** Datenbank-Migrationen laufen nur vorwärts. Eine ältere Version startet nicht zuverlässig auf einer Datenbank, die eine neuere Version angepasst hat. Deshalb immer zusammen zurück: `BASTION_VERSION` auf die alte Version setzen, `docker compose pull`, dann das Backup von Schritt 2 wiederherstellen (Abschnitt [Datenbank-Backup](#datenbank-backup), *Wiederherstellen*). Änderungen seit dem Update gehen dabei verloren.
 
-Die Browser-Erweiterung aktualisiert sich über den Chrome Web Store unabhängig vom Server. Ältere und neuere Erweiterungen funktionieren mit jedem Server derselben Hauptversion.
+Die Browser-Erweiterung aktualisiert sich über den Chrome Web Store bzw. Firefox Add-ons unabhängig vom Server. Ältere und neuere Erweiterungen funktionieren mit jedem Server derselben Hauptversion.
 
 ## Erste Schritte nach der Einrichtung
 
@@ -216,7 +216,7 @@ sudo chown 1000:1000 /mnt/nas/bastion-backup
 
 ## Browser-Erweiterung
 
-Unter `extension/` liegt die Erweiterung für Chromium-Browser (Chrome, Edge, Brave, Opera; Manifest V3). Sie ist im Chrome Web Store veröffentlicht (nicht gelistet): <https://chromewebstore.google.com/detail/bastion/fkdcleihlodonenjchpdcjmgfnpadono>. In Bastion führt *Werkzeuge → Browser-Erweiterung* per Button dorthin und erklärt die Einrichtung.
+Unter `extension/` liegt die Erweiterung für Chromium-Browser (Chrome, Edge, Brave, Opera) und Firefox (ab 140), jeweils Manifest V3. Veröffentlicht ist sie im Chrome Web Store (nicht gelistet): <https://chromewebstore.google.com/detail/bastion/fkdcleihlodonenjchpdcjmgfnpadono> und bei Firefox Add-ons: <https://addons.mozilla.org/firefox/addon/bastion-vault/>. In Bastion führt *Werkzeuge → Browser-Erweiterung* per Button zum jeweiligen Store und erklärt die Einrichtung. In Firefox sperrt sich die Erweiterung nicht beim Sperren des Rechners (Firefox meldet das nicht), sondern nach Inaktivität und beim Browser-Neustart.
 
 Sicherheitsprinzipien:
 

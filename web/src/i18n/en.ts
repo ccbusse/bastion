@@ -180,17 +180,17 @@ export const en: Translation = {
     features: {
       fill: { title: 'Fill only on click', text: 'Logins are never filled automatically, only after a click or Ctrl+Shift+L – and only on the matching domain over HTTPS.' },
       readOnly: { title: 'Read-only', text: 'The extension can search, show and copy entries. Editing happens in the web app.' },
-      lock: { title: 'Automatic lock', text: 'Locked after inactivity, when the computer locks and when the browser restarts. Unlocking requires the master password.' },
+      lock: { title: 'Automatic lock', text: 'Locked after inactivity, when the browser restarts and (except in Firefox) when the computer locks. Unlocking requires the master password.' },
     },
-    openStore: 'Open in Chrome Web Store',
+    install: 'Install',
+    chrome: { title: 'Install for Chrome', text: 'also Edge, Brave and Opera' },
+    firefox: { title: 'Install for Firefox', text: 'Firefox 140 or later' },
     steps: {
-      install: 'Open the store page with the button and click “Add” or “Add to Chrome”.',
+      install: 'Open the store page with one of the buttons and click “Add” (or “Add to Chrome” / “Add to Firefox”).',
       pin: 'Pin the extension to the toolbar via the puzzle icon.',
       connect: 'Open the extension and enter this vault address:',
     },
     storeHint: 'The browser installs updates automatically. On first use, Edge asks whether to allow extensions from other stores – please confirm.',
-    inPreparation: 'In preparation',
-    firefoxText: 'The Firefox version will follow. Firefox only installs extensions signed by Mozilla permanently; signing is being prepared.',
     security: 'Zero-knowledge in the extension too: your master password and keys never leave the device, entries are decrypted locally. The extension only gets access to this vault address and to the open page when you trigger filling. You can see and revoke every signed-in extension under “My account → Sessions”.',
   },
   login: {

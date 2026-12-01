@@ -7,6 +7,12 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+### Neu
+- Browser-Erweiterung: Die Firefox-Version ist bei Firefox Add-ons veröffentlicht. Unter *Werkzeuge → Browser-Erweiterung* führen zwei Buttons mit Browser-Logo zum Chrome Web Store (auch Edge, Brave, Opera) und zu Firefox Add-ons; die Schritte zur Einrichtung gelten für beide.
+
+### Geändert
+- Hilfe und Betriebsanleitung nennen beide Stores. In Firefox sperrt sich die Erweiterung nicht beim Sperren des Rechners, da Firefox das nicht meldet; die Sperre nach Inaktivität und beim Browser-Neustart gilt weiterhin.
+
 ## [2.11.0] – 2026-11-30
 
 ### Neu

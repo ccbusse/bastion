@@ -178,17 +178,17 @@ export const de = {
     features: {
       fill: { title: 'Ausfüllen nur auf Klick', text: 'Anmeldedaten werden nie automatisch eingetragen, sondern nur nach Klick oder per Strg+Umschalt+L – und nur auf der passenden Domain über HTTPS.' },
       readOnly: { title: 'Nur lesend', text: 'Die Erweiterung kann Einträge suchen, anzeigen und kopieren. Bearbeiten erfolgt in der Web-App.' },
-      lock: { title: 'Automatische Sperre', text: 'Gesperrt nach Inaktivität, beim Sperren des Rechners und beim Browser-Neustart. Entsperren nur mit Masterpasswort.' },
+      lock: { title: 'Automatische Sperre', text: 'Gesperrt nach Inaktivität, beim Browser-Neustart und (außer in Firefox) beim Sperren des Rechners. Entsperren nur mit Masterpasswort.' },
     },
-    openStore: 'Im Chrome Web Store öffnen',
+    install: 'Installieren',
+    chrome: { title: 'Für Chrome installieren', text: 'auch Edge, Brave und Opera' },
+    firefox: { title: 'Für Firefox installieren', text: 'ab Firefox 140' },
     steps: {
-      install: 'Über den Button die Store-Seite öffnen und „Hinzufügen“ bzw. „Zu Chrome hinzufügen“ klicken.',
+      install: 'Über einen der Buttons die Store-Seite öffnen und „Hinzufügen“ klicken (bzw. „Zu Chrome hinzufügen“ oder „Zu Firefox hinzufügen“).',
       pin: 'Die Erweiterung über das Puzzle-Symbol an die Symbolleiste anheften.',
       connect: 'Die Erweiterung öffnen und diese Tresor-Adresse eintragen:',
     },
     storeHint: 'Updates installiert der Browser automatisch. Edge fragt beim ersten Mal, ob Erweiterungen aus anderen Stores erlaubt werden sollen – das bitte bestätigen.',
-    inPreparation: 'In Vorbereitung',
-    firefoxText: 'Die Firefox-Version folgt. Firefox installiert dauerhaft nur von Mozilla signierte Erweiterungen; die Signierung wird gerade vorbereitet.',
     security: 'Zero-Knowledge auch in der Erweiterung: Ihr Masterpasswort und Ihre Schlüssel verlassen das Gerät nie, Einträge werden lokal entschlüsselt. Die Erweiterung erhält nur Zugriff auf diese Tresor-Adresse und auf die gerade geöffnete Seite, wenn Sie das Ausfüllen auslösen. Jede angemeldete Erweiterung sehen und widerrufen Sie unter „Mein Konto → Sitzungen“.',
   },
   login: {

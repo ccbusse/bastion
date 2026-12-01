@@ -160,19 +160,19 @@ export const articlesEn: Article[] = [
     summary: 'Search and fill in logins right in the browser.',
     body: [
       { steps: [
-        'Open [Browser extension](/tools/extension) and from there the Chrome Web Store page. Click “Add”.',
+        'Open [Browser extension](/tools/extension) and from there the store page for your browser: Chrome Web Store (Chrome, Edge, Brave, Opera) or Firefox Add-ons. Click “Add”.',
         'Pin the extension to the toolbar via the puzzle icon.',
         'Open the extension and enter the vault address shown on the page. Then sign in with your email and master password.',
       ] },
       { list: [
         'Logins are filled in only on click or with Ctrl+Shift+L, and only on the matching domain over HTTPS.',
         'The extension can search, show and copy. Editing happens in the web app.',
-        'It locks after inactivity, when the computer is locked and when the browser restarts.',
+        'It locks after inactivity, when the computer is locked (in Chrome, Edge, Brave and Opera) and when the browser restarts.',
         'Your search and the last opened entry are kept until the browser restarts, even when you close the popup.',
         'System admins switch the tenant via the name in the extension header.',
         'You can see and revoke every signed-in extension under [My account](/account).',
       ] },
-      { p: 'Edge asks the first time whether to allow extensions from other stores. A Firefox version will follow.' },
+      { p: 'Edge asks the first time whether to allow extensions from other stores. Firefox only installs extensions reviewed and signed by Mozilla; the Bastion extension is.' },
     ],
     related: ['account-security'],
   },

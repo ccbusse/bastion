@@ -160,19 +160,19 @@ export const articlesDe: Article[] = [
     summary: 'Anmeldedaten direkt im Browser suchen und ausfüllen.',
     body: [
       { steps: [
-        'Öffnen Sie [Browser-Erweiterung](/tools/extension) und von dort die Seite im Chrome Web Store. Klicken Sie auf „Hinzufügen“.',
+        'Öffnen Sie [Browser-Erweiterung](/tools/extension) und von dort die Store-Seite für Ihren Browser: Chrome Web Store (Chrome, Edge, Brave, Opera) oder Firefox Add-ons. Klicken Sie auf „Hinzufügen“.',
         'Heften Sie die Erweiterung über das Puzzle-Symbol an die Symbolleiste.',
         'Öffnen Sie die Erweiterung und tragen Sie die Tresor-Adresse ein, die auf der Seite steht. Dann mit E-Mail und Masterpasswort anmelden.',
       ] },
       { list: [
         'Ausgefüllt wird nur auf Klick oder mit Strg+Umschalt+L, und nur auf der passenden Domain über HTTPS.',
         'Die Erweiterung kann suchen, anzeigen und kopieren. Bearbeitet wird in der Web-App.',
-        'Sie sperrt sich nach Inaktivität, beim Sperren des Rechners und beim Browser-Neustart.',
+        'Sie sperrt sich nach Inaktivität, beim Sperren des Rechners (in Chrome, Edge, Brave und Opera) und beim Browser-Neustart.',
         'Suche und zuletzt geöffneter Eintrag bleiben bis zum Browser-Neustart erhalten, auch wenn Sie das Fenster schließen.',
         'System-Admins wechseln den Tenant über den Namen im Kopf der Erweiterung.',
         'Jede angemeldete Erweiterung sehen und widerrufen Sie unter [Mein Konto](/account).',
       ] },
-      { p: 'Edge fragt beim ersten Mal, ob Erweiterungen aus anderen Stores erlaubt werden sollen. Die Firefox-Version folgt.' },
+      { p: 'Edge fragt beim ersten Mal, ob Erweiterungen aus anderen Stores erlaubt werden sollen. Firefox installiert nur Erweiterungen, die von Mozilla geprüft und signiert sind; die Bastion-Erweiterung ist das.' },
     ],
     related: ['account-security'],
   },
