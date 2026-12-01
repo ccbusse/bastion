@@ -7,6 +7,8 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+## [2.12.0] – 2026-12-01
+
 ### Neu
 - Browser-Erweiterung: Die Firefox-Version ist bei Firefox Add-ons veröffentlicht. Unter *Werkzeuge → Browser-Erweiterung* führen zwei Buttons mit Browser-Logo zum Chrome Web Store (auch Edge, Brave, Opera) und zu Firefox Add-ons; die Schritte zur Einrichtung gelten für beide.
 
