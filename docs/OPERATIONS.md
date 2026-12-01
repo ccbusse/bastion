@@ -126,7 +126,7 @@ Bastion follows [Semantic Versioning](https://semver.org/): patch versions (2.4.
 
 **Rolling back:** database migrations only run forward. An older version does not reliably start on a database that a newer version has changed. Always roll back together: set `BASTION_VERSION` to the old version, `docker compose pull`, then restore the backup from step 2 (see [database backup](#database-backup), *Restoring*). Changes since the update are lost.
 
-The browser extension updates itself through the Chrome Web Store, independently of the server. Older and newer extensions work with every server of the same major version.
+The browser extension updates itself through the Chrome Web Store or Firefox Add-ons, independently of the server. Older and newer extensions work with every server of the same major version.
 
 ## First steps after setup
 
@@ -216,7 +216,7 @@ sudo chown 1000:1000 /mnt/nas/bastion-backup
 
 ## Browser extension
 
-`extension/` contains the extension for Chromium browsers (Chrome, Edge, Brave, Opera; Manifest V3). It is published in the Chrome Web Store (unlisted): <https://chromewebstore.google.com/detail/bastion/fkdcleihlodonenjchpdcjmgfnpadono>. In Bastion, *Tools → Browser extension* links there and explains the setup.
+`extension/` contains the extension for Chromium browsers (Chrome, Edge, Brave, Opera) and Firefox (140+), both Manifest V3. It is published in the Chrome Web Store (unlisted): <https://chromewebstore.google.com/detail/bastion/fkdcleihlodonenjchpdcjmgfnpadono> and on Firefox Add-ons: <https://addons.mozilla.org/firefox/addon/bastion-vault/>. In Bastion, *Tools → Browser extension* links to the respective store and explains the setup. In Firefox the extension does not lock when the computer locks (Firefox does not report it), only after inactivity and on browser restart.
 
 Security principles:
 
