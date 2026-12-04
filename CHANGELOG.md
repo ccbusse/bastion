@@ -7,6 +7,8 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+## [2.13.0] – 2026-12-04
+
 ### Neu
 - Neuer Eintragstyp **GPG-Schlüssel**: Benutzer-ID, Fingerprint/Key-ID, Gültigkeit und öffentlicher Schlüssel in der Übersicht; privater Schlüssel, Passphrase und Notizen geheim. Auch in der Suche, im Export und im Notfall-Werkzeug.
 - Rechte eines Benutzers (*Benutzer → Rollen*): Die Zugriffsstufen sind nach Bereich gruppiert, mit farbigem Abzeichen je Stufe und der dort wirksamen Stufe, auch geerbter. Vergaben, die in einer höheren Stufe enthalten oder von einem übergeordneten Bereich überdeckt sind, werden blass mit Erklärung angezeigt.
