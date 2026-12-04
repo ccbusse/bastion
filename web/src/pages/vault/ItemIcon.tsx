@@ -1,4 +1,4 @@
-import { CreditCard, FileText, Globe, KeyRound, Landmark, Terminal } from 'lucide-react';
+import { CreditCard, FileKey, FileText, Globe, KeyRound, Landmark, Terminal } from 'lucide-react';
 import type { ItemType } from '../../lib/types';
 
 export function ItemIcon({ type, className = 'h-4 w-4' }: { type: ItemType; className?: string }) {
@@ -13,6 +13,8 @@ export function ItemIcon({ type, className = 'h-4 w-4' }: { type: ItemType; clas
       return <Landmark className={className} />;
     case 'SSH_KEY':
       return <Terminal className={className} />;
+    case 'GPG_KEY':
+      return <FileKey className={className} />;
     case 'API_KEY':
       return <KeyRound className={className} />;
   }

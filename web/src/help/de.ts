@@ -68,7 +68,7 @@ export const articlesDe: Article[] = [
       { h: 'Neuen Eintrag anlegen' },
       { steps: [
         'Wählen Sie links den Ordner, in den der Eintrag gehört, oder **Persönlicher Tresor**.',
-        'Klicken Sie auf **Neuer Eintrag** und wählen Sie den Typ: Zugangsdaten, sichere Notiz, Zahlungskarte, Bankkonto, SSH-Schlüssel oder API-Schlüssel.',
+        'Klicken Sie auf **Neuer Eintrag** und wählen Sie den Typ: Zugangsdaten, sichere Notiz, Zahlungskarte, Bankkonto, SSH-Schlüssel, GPG-Schlüssel oder API-Schlüssel.',
         'Füllen Sie die Felder aus. Der Zauberstab im Passwortfeld erzeugt ein sicheres Passwort; Länge und Zeichenarten (z. B. ohne Sonderzeichen) lassen sich darunter direkt einstellen. Alternativ gibt es den [Passwortgenerator](/tools/generator).',
         'Speichern. Alle Felder werden vorher in Ihrem Browser verschlüsselt.',
       ] },

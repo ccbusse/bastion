@@ -19,7 +19,7 @@ public enum UserStatus
 
 public enum ScopeType { TENANT, DEPARTMENT, FOLDER }
 
-public enum ItemType { LOGIN, NOTE, CARD, BANK_ACCOUNT, SSH_KEY, API_KEY }
+public enum ItemType { LOGIN, NOTE, CARD, BANK_ACCOUNT, SSH_KEY, API_KEY, GPG_KEY }
 
 public enum SessionScope { FULL, SETUP, MFA }
 

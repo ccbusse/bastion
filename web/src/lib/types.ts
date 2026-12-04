@@ -1,4 +1,4 @@
-export type ItemType = 'LOGIN' | 'NOTE' | 'CARD' | 'BANK_ACCOUNT' | 'SSH_KEY' | 'API_KEY';
+export type ItemType = 'LOGIN' | 'NOTE' | 'CARD' | 'BANK_ACCOUNT' | 'SSH_KEY' | 'GPG_KEY' | 'API_KEY';
 export type UserStatus = 'SETUP_REQUIRED' | 'INVITED' | 'PENDING_CONFIRMATION' | 'ACTIVE' | 'DISABLED';
 export type ScopeType = 'TENANT' | 'DEPARTMENT' | 'FOLDER';
 

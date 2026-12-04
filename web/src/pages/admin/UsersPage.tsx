@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { MasterPasswordFields } from '../../components/MasterPasswordFields';
-import { Alert, Badge, Button, Card, ConfirmModal, ErrorAlert, Field, formatDate, IconButton, Input, Modal, PageHeader, Select, Spinner, useErrorMessage } from '../../components/ui';
+import { Alert, Badge, Button, Card, ConfirmModal, cx, ErrorAlert, Field, formatDate, IconButton, Input, Modal, PageHeader, Select, Spinner, useErrorMessage } from '../../components/ui';
 import { del, get, post } from '../../lib/api';
 import { openTenantAdminKeys, recoverUser } from '../../lib/crypto/account';
 import type { InviteResult, ScopeType, UserRow } from '../../lib/types';
@@ -15,6 +15,7 @@ import { ReauthModal } from '../settings/AccountPage';
 import { useOwnTenantFingerprint } from '../../components/TrustAnchor';
 import { organizationCodeOf } from '../../lib/crypto/trust';
 import {
+  ACCESS_LEVEL_KEYS,
   AccessLevelPicker,
   accessLevels,
   AccessScopeSelect,
@@ -22,11 +23,16 @@ import {
   ConfirmUserModal,
   InviteResultAlert,
   isAdminRole,
+  LevelBadge,
   roleLabel,
+  ScopeIcon,
   StatusBadge,
+  useAdminStructure,
   useRoles,
   useScopeLabel,
 } from './shared';
+import { toast } from '../../components/Toast';
+import { accessGroups, levelOf, type ScopeRef } from '../../lib/access';
 
 /** Auswahl von Rolle + Geltungsbereich. */
 export function ScopeRolePicker({
@@ -184,6 +190,18 @@ function AssignmentsModal({ user, onClose }: { user: UserRow; onClose: () => voi
   const adminAssignments = current.assignments?.filter(isAdminAssignment) ?? [];
   const accessAssignments = current.assignments?.filter((a) => !isAdminAssignment(a)) ?? [];
   const accessScopeLabel = (a: UserAssignment) => (a.scopeType === 'TENANT' ? t('scope.allDepartments') : scopeLabel(a.scopeType, a.departmentId, a.folderId));
+  const structure = useAdminStructure();
+  const groups = accessGroups(
+    accessAssignments.map((a) => ({ ...a, level: levelOf(roleById.get(a.roleId)?.permissions ?? []) })),
+    structure.data,
+  );
+  const isTenantAdmin = adminAssignments.some((a) => a.roleKey === 'tenant_admin');
+
+  // Gewähren und Entziehen wirken sofort; eine angefangene, nicht gewährte Auswahl geht beim Schließen verloren
+  const close = () => {
+    if (access.roleId || access.scope !== 'TENANT' || adminPick) toast(t('access.notApplied'));
+    onClose();
+  };
 
   // Übersprungene Ordner nur nach einem Entzug melden, sonst stünde der Hinweis bei jeder Freigabe erneut da
   const after = async (revoked = false) => {
@@ -218,6 +236,17 @@ function AssignmentsModal({ user, onClose }: { user: UserRow; onClose: () => voi
     }
   };
 
+  const levelName = (level: number) => t(`builtinRole.${ACCESS_LEVEL_KEYS[level - 1]}`);
+  const sourceLabel = (scope: ScopeRef) => {
+    if (scope.type === 'TENANT') return t('access.source.tenant');
+    for (const d of structure.data?.departments ?? []) {
+      if (scope.type === 'DEPARTMENT' && d.id === scope.id) return t('access.source.department', { name: d.name });
+      const f = d.folders.find((x) => x.id === scope.id);
+      if (scope.type === 'FOLDER' && f) return t('access.source.folder', { name: `${d.name} / ${f.path}` });
+    }
+    return '';
+  };
+
   const list = (items: UserAssignment[], label: (a: UserAssignment) => string, empty: string) => (
     <ul className="divide-y divide-slate-100 rounded-md border border-slate-200">
       {items.length ? (
@@ -240,7 +269,7 @@ function AssignmentsModal({ user, onClose }: { user: UserRow; onClose: () => voi
   );
 
   return (
-    <Modal open onClose={onClose} title={t('users.rolesOf', { name: user.name || user.email })} size="lg" footer={<Button onClick={onClose}>{t('common.done')}</Button>}>
+    <Modal open onClose={close} title={t('users.rolesOf', { name: user.name || user.email })} size="lg" footer={<Button onClick={close}>{t('common.done')}</Button>}>
       <div className="space-y-6">
         <ErrorAlert error={error} />
         <RotationNotice result={rotation} />
@@ -251,7 +280,46 @@ function AssignmentsModal({ user, onClose }: { user: UserRow; onClose: () => voi
             <h3 className="text-sm font-semibold text-slate-800">{t('access.accessTitle')}</h3>
             <p className="text-xs text-slate-500">{t('access.accessHint')}</p>
           </div>
-          {list(accessAssignments, accessScopeLabel, t('access.noAccess'))}
+          {isTenantAdmin && <Alert kind="info">{t('access.tenantAdminNote')}</Alert>}
+          {groups.length ? (
+            <div className="space-y-2.5">
+              {groups.map((g) => (
+                <div key={g.key} className="rounded-md border border-slate-200">
+                  <div className="flex flex-wrap items-center gap-2 rounded-t-md border-b border-slate-200 bg-slate-50 px-3 py-2">
+                    <ScopeIcon type={g.scope.type} />
+                    <span className="mr-auto min-w-0 truncate text-sm font-medium text-slate-800">{accessScopeLabel(g.rows[0].grant)}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-slate-500">
+                      {t('access.effective')}
+                      <LevelBadge level={g.effective} />
+                      {g.inherited && <span>({t('access.inherited')})</span>}
+                    </span>
+                  </div>
+                  <ul>
+                    {g.rows.map(({ grant: a, includedIn, coveredBy }) => (
+                      <li key={a.id} className={cx('flex items-center gap-3 py-1.5 pl-9 pr-2 text-sm', (!!includedIn || !!coveredBy) && 'opacity-60')}>
+                        <LevelBadge level={a.level} label={roleLabel(t, { key: a.roleKey, name: a.roleName })} />
+                        <span className="mr-auto min-w-0 text-xs text-slate-500">
+                          {includedIn
+                            ? t('access.includedIn', { level: levelName(includedIn) })
+                            : coveredBy
+                              ? t('access.coveredBy', { level: levelName(coveredBy.level), source: sourceLabel(coveredBy.scope) })
+                              : t('access.direct')}
+                        </span>
+                        {/* Eigene Rechte entzieht nur jemand anderes (der Server lehnt es ebenfalls ab) */}
+                        {!isSelf && (
+                          <IconButton label={t('access.revoke')} onClick={() => remove(a)}>
+                            <Trash2 className="h-4 w-4" />
+                          </IconButton>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-md border border-slate-200 px-3 py-3 text-sm text-slate-400">{t('access.noAccess')}</p>
+          )}
           <div className="space-y-3 rounded-md bg-slate-50 p-4">
             <AccessLevelPicker roles={accessLevels(roles.data)} value={access.roleId} onChange={(roleId) => setAccess((s) => ({ ...s, roleId }))} />
             <Field label={t('access.scope')}>

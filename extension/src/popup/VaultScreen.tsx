@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Copy, CreditCard, ExternalLink, Eye, EyeOff, FileText, Globe, KeyRound, Landmark, Lock, LogOut, Search, Terminal, Wand2, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, CreditCard, ExternalLink, Eye, EyeOff, FileKey, FileText, Globe, KeyRound, Landmark, Lock, LogOut, Search, Terminal, Wand2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { VaultKeys } from '../../../web/src/lib/crypto/account';
 import { ITEM_FIELDS, safeHref } from '../../../web/src/lib/items';
@@ -12,7 +12,7 @@ import { loadVaultData, logEvent, switchTenant, type VaultItem } from '../lib/va
 import { errorText, t } from './i18n';
 import { Button, cx, ErrorBox, IconButton, LogoIcon } from './ui';
 
-const typeIcons: Record<ItemType, typeof Globe> = { LOGIN: Globe, NOTE: FileText, CARD: CreditCard, BANK_ACCOUNT: Landmark, SSH_KEY: Terminal, API_KEY: KeyRound };
+const typeIcons: Record<ItemType, typeof Globe> = { LOGIN: Globe, NOTE: FileText, CARD: CreditCard, BANK_ACCOUNT: Landmark, SSH_KEY: Terminal, GPG_KEY: FileKey, API_KEY: KeyRound };
 
 function subtitle(i: VaultItem) {
   const o = i.overview;
@@ -90,7 +90,8 @@ function TotpField({ item, secret }: { item: VaultItem; secret: string }) {
 }
 
 function Detail({ item, tab, vaultUrl, onBack }: { item: VaultItem; tab?: chrome.tabs.Tab; vaultUrl: string; onBack: () => void }) {
-  const Icon = typeIcons[item.type];
+  // Unbekannter Typ (neuer als diese Erweiterung): Standard-Symbol statt Absturz
+  const Icon = typeIcons[item.type] ?? FileText;
   const [message, setMessage] = useState('');
   const canFill = item.type === 'LOGIN' && !!item.secret?.password && !!tab?.url && matchesPage(item, tab.url);
   const href = safeHref(item.overview.url);
@@ -127,7 +128,7 @@ function Detail({ item, tab, vaultUrl, onBack }: { item: VaultItem; tab?: chrome
             {t.fill}
           </Button>
         )}
-        {ITEM_FIELDS[item.type].map((f) => {
+        {(ITEM_FIELDS[item.type] ?? []).map((f) => {
           const value = f.part === 'overview' ? item.overview[f.key] : item.secret?.[f.key];
           if (!value) return null;
           if (f.kind === 'totp') return <TotpField key={f.key} item={item} secret={value} />;
@@ -158,7 +159,8 @@ function Detail({ item, tab, vaultUrl, onBack }: { item: VaultItem; tab?: chrome
 }
 
 function Row({ item, tab, onOpen, onError }: { item: VaultItem; tab?: chrome.tabs.Tab; onOpen: () => void; onError: (m: string) => void }) {
-  const Icon = typeIcons[item.type];
+  // Unbekannter Typ (neuer als diese Erweiterung): Standard-Symbol statt Absturz
+  const Icon = typeIcons[item.type] ?? FileText;
   const fillable = item.type === 'LOGIN' && !!item.secret?.password && !!tab?.url && matchesPage(item, tab.url);
   return (
     <li className="group flex items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-white dark:hover:bg-white/5">

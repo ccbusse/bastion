@@ -13,7 +13,7 @@ export interface FieldDef {
   mono?: boolean;
 }
 
-export const ITEM_TYPES: ItemType[] = ['LOGIN', 'NOTE', 'CARD', 'BANK_ACCOUNT', 'SSH_KEY', 'API_KEY'];
+export const ITEM_TYPES: ItemType[] = ['LOGIN', 'NOTE', 'CARD', 'BANK_ACCOUNT', 'SSH_KEY', 'GPG_KEY', 'API_KEY'];
 
 /** Feldaufteilung: "overview" sieht jeder mit Leserecht, "secret" nur mit dem Recht "Passwörter anzeigen". */
 export const ITEM_FIELDS: Record<ItemType, FieldDef[]> = {
@@ -45,6 +45,15 @@ export const ITEM_FIELDS: Record<ItemType, FieldDef[]> = {
   ],
   SSH_KEY: [
     { key: 'host', part: 'overview', kind: 'text' },
+    { key: 'publicKey', part: 'overview', kind: 'textarea', mono: true },
+    { key: 'privateKey', part: 'secret', kind: 'secretArea', sensitive: true, mono: true },
+    { key: 'passphrase', part: 'secret', kind: 'password', sensitive: true, mono: true },
+    { key: 'notes', part: 'secret', kind: 'textarea' },
+  ],
+  GPG_KEY: [
+    { key: 'userId', part: 'overview', kind: 'text' },
+    { key: 'fingerprint', part: 'overview', kind: 'text', mono: true },
+    { key: 'expires', part: 'overview', kind: 'text' },
     { key: 'publicKey', part: 'overview', kind: 'textarea', mono: true },
     { key: 'privateKey', part: 'secret', kind: 'secretArea', sensitive: true, mono: true },
     { key: 'passphrase', part: 'secret', kind: 'password', sensitive: true, mono: true },
@@ -108,6 +117,8 @@ export function itemSubtitle(item: DecryptedItem): string {
       return o.bankName || o.accountHolder || '';
     case 'SSH_KEY':
       return o.host || '';
+    case 'GPG_KEY':
+      return o.userId || o.fingerprint || '';
     case 'API_KEY':
       return o.service || hostOf(o.url) || '';
     default:
