@@ -118,7 +118,7 @@ function Detail({ item, tab, vaultUrl, onBack }: { item: VaultItem; tab?: chrome
             className="w-full"
             icon={<Wand2 className="h-4 w-4" />}
             onClick={async () => {
-              const r = await fillTab(tab!, item.overview.username ?? '', item.secret!.password);
+              const r = await fillTab(tab!, item.overview.url, item.overview.username ?? '', item.secret!.password);
               if (r === 'filled') {
                 await logEvent(item, 'autofill');
                 window.close();
@@ -178,7 +178,7 @@ function Row({ item, tab, onOpen, onError }: { item: VaultItem; tab?: chrome.tab
           variant="secondary"
           className="shrink-0"
           onClick={async () => {
-            const r = await fillTab(tab!, item.overview.username ?? '', item.secret!.password);
+            const r = await fillTab(tab!, item.overview.url, item.overview.username ?? '', item.secret!.password);
             if (r === 'filled') {
               await logEvent(item, 'autofill');
               window.close();

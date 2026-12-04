@@ -222,7 +222,7 @@ Security principles:
 
 * **Zero-knowledge:** the same crypto modules as the web client (`web/src/lib/crypto`); master password and keys never leave the device.
 * **Separate session type:** the extension signs in with a bearer token (no cookies). Such sessions may only call explicitly allowed, read-only endpoints (`[AllowExtension]`); the server rejects everything else with `EXTENSION_NOT_ALLOWED`. They appear under *My account → Active sessions* and can be revoked there.
-* **Minimal permissions:** host access only to the configured vault address, no persistent content script. Logins are filled only on click or with `Ctrl+Shift+L` (via `activeTab`), only in the top frame, only for exactly the same host as in the item (no subdomains) and only over HTTPS.
+* **Minimal permissions:** host access only to the configured vault address, no persistent content script. Logins are filled only on click or with `Ctrl+Shift+L` (via `activeTab`), only in the top frame, only for exactly the same origin as in the item (scheme, host and port; no subdomains, `www.` counts as a separate address) and only over HTTPS. The origin is checked again inside the page right before filling.
 * **Storage:** token and decrypted keys live only in `chrome.storage.session` (memory, blocked for content scripts). Locks after inactivity (time from the system settings), when the computer locks and when the browser restarts. Copied values are cleared from the clipboard after 30 seconds.
 
 Build locally:

@@ -222,7 +222,7 @@ Sicherheitsprinzipien:
 
 * **Zero-Knowledge:** dieselben Krypto-Module wie der Web-Client (`web/src/lib/crypto`); Masterpasswort und Schlüssel verlassen das Gerät nie.
 * **Eigene Sitzungsart:** Die Erweiterung meldet sich mit einem Bearer-Token an (keine Cookies). Solche Sitzungen dürfen nur ausdrücklich freigegebene, lesende Endpunkte aufrufen (`@AllowExtension()`), alles andere lehnt der Server mit `EXTENSION_NOT_ALLOWED` ab. Sie erscheinen unter *Mein Konto → Sitzungen* und lassen sich dort widerrufen.
-* **Minimale Rechte:** Host-Zugriff nur auf die eingetragene Tresor-Adresse, kein dauerhaftes Content-Script. Ausgefüllt wird nur auf Klick oder per `Strg+Umschalt+L` (über `activeTab`), nur im obersten Frame, nur bei exakt gleichem Host wie im Eintrag (ohne Subdomains) und nur über HTTPS.
+* **Minimale Rechte:** Host-Zugriff nur auf die eingetragene Tresor-Adresse, kein dauerhaftes Content-Script. Ausgefüllt wird nur auf Klick oder per `Strg+Umschalt+L` (über `activeTab`), nur im obersten Frame, nur bei exakt gleicher Herkunft wie im Eintrag (Protokoll, Host und Port; ohne Subdomains, `www.` zählt als eigene Adresse) und nur über HTTPS. Die Herkunft wird unmittelbar vor dem Ausfüllen in der Seite erneut geprüft.
 * **Speicher:** Token und entschlüsselte Schlüssel liegen ausschließlich in `chrome.storage.session` (Arbeitsspeicher, für Content-Scripts gesperrt). Sperre nach Inaktivität (Zeit aus den Systemeinstellungen), beim Sperren des Rechners und beim Browser-Neustart. Kopierte Werte werden nach 30 Sekunden aus der Zwischenablage gelöscht.
 
 Lokal bauen:

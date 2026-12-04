@@ -77,7 +77,7 @@ chrome.commands.onCommand.addListener((command, tab) => {
       const matches = (await loadVault(info, keys, '')).filter((i) => matchesPage(i, tab.url!) && i.secret?.password);
       if (matches.length !== 1) return chrome.action.openPopup().catch(() => undefined);
       const item = matches[0];
-      const result = await fillTab(tab, item.overview.username ?? '', item.secret!.password);
+      const result = await fillTab(tab, item.overview.url, item.overview.username ?? '', item.secret!.password);
       if (result === 'filled') {
         await logEvent(item, 'autofill');
         await touch();
