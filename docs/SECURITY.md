@@ -194,7 +194,7 @@ Statische Prüfung des Codes von 2.12.0 (Bericht: Bastion-Sicherheitsanalyse.pdf
 
 | Nr. | Punkt | Status |
 |---|---|---|
-| F-01 | Installation und Update erzwingen weder Image-Digests noch Signatur- bzw. Prüfsummenprüfung | offen |
+| F-01 | Installation und Update erzwingen weder Image-Digests noch Signatur- bzw. Prüfsummenprüfung | umgesetzt in 2.13.0: Die `compose.yml` eines Releases legt alle Images per Digest fest; `install.sh` und das neue `update.sh` prüfen die geladenen Dateien gegen `SHA256SUMS` und, mit installiertem cosign, die Signaturen von Prüfsummenliste und Images (Pflicht mit `BASTION_REQUIRE_SIGNATURE=ja`). Ohne cosign bleibt die Prüfung der Signaturen offen; die Prüfsummen kommen dann aus demselben Release wie die Dateien |
 | F-02 | Datenänderung und Audit-Eintrag laufen in getrennten Transaktionen | umgesetzt in 2.13.0: Jede ändernde Anfrage läuft in einer Transaktion, ihre Audit-Einträge werden darin unmittelbar vor dem Bestätigen geschrieben; scheitert das Protokollieren, wird die Änderung zurückgerollt. Erwartete Fehler (z. B. falsches Passwort) werden weiter protokolliert. Test mit einem Trigger, der den Audit-Eintrag scheitern lässt |
 | F-03 | Entsperrte Schlüssel überleben ein Neuladen (verschlüsselt in sessionStorage) | umgesetzt in 2.13.0: Funktion entfernt (Endpunkt `/auth/session/reload-key` und Ablage im Browser); Neuladen sperrt wieder, Reste aus älteren Tabs werden beim Start verworfen |
 | F-04 | Ausfüllen der Erweiterung vergleicht nur den Hostnamen, nicht die vollständige Herkunft | umgesetzt in 2.13.0 (mit der neuen Erweiterung): Vergleich der vollständigen Herkunft (Protokoll, Host, Port), `www.` nicht mehr gleichgesetzt, erneute Prüfung gegen die Herkunft des Eintrags im Frame |

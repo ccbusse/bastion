@@ -31,13 +31,13 @@ Manual installation, image signatures, running behind a reverse proxy, updates a
 
 ## Updating
 
-Read the [changelog](CHANGELOG.md) first, then:
+Read the [changelog](CHANGELOG.md) first, then in the installation folder:
 
 ```bash
-docker compose exec backup bastion-backup now   # backup first
-# set BASTION_VERSION in .env to the new version
-docker compose pull && docker compose up -d
+curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/update.sh | bash
 ```
+
+The script verifies the release files (checksums, and with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) installed also the signatures), creates a backup and starts the new version. The images are pinned by digest.
 
 ## More
 

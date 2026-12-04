@@ -73,15 +73,21 @@ docker compose logs bastion
 
 Dann `PUBLIC_URL/setup` öffnen, als Benutzer `admin` mit dem Initialpasswort anmelden und das eigene Masterpasswort vergeben.
 
-### Herkunft der Images prüfen
+### Herkunft prüfen
 
-Optional, aber empfohlen (benötigt [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)). Die Images sind vom Release-Workflow dieses Repositorys signiert; ein manipuliertes oder fremdes Image fällt hier auf.
+`install.sh` und `update.sh` prüfen automatisch, was sie laden:
+
+* Die `compose.yml` eines Releases legt alle Images **per Digest** fest (`…/bastion:2.13.0@sha256:…`). Docker startet damit genau das Image, das der Release-Workflow gebaut, geprüft und signiert hat, auch wenn jemand das Versions-Tag in der Registry später umhängt.
+* `compose.yml` und `env.example` müssen zur Prüfsummenliste `SHA256SUMS` des Releases passen, sonst brechen die Skripte ab.
+* Mit installiertem [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) prüfen sie zusätzlich die Signatur von `SHA256SUMS` (`SHA256SUMS.sigstore.json`) und aller Images: Beide müssen vom Release-Workflow dieses Repositorys stammen. Ohne cosign weisen die Skripte darauf hin; mit `BASTION_REQUIRE_SIGNATURE=ja` brechen sie dann ab. Empfehlung für den Produktivbetrieb: cosign installieren.
+
+Von Hand, z. B. für eine eigene Installation (Version und Digests stehen im Release unter *Images*):
 
 ```bash
-for i in bastion bastion-caddy bastion-backup; do
-  cosign verify "ghcr.io/ccbusse/$i:2.4.1" \
-    --certificate-identity-regexp '^https://github.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/tags/v' \
-    --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "$i: Signatur ok"
+for ref in $(grep -oE 'ghcr\.io/[a-z0-9./-]+:[0-9.]+@sha256:[0-9a-f]{64}' compose.yml | sort -u); do
+  cosign verify "$ref" \
+    --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]|heads/master)' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "$ref: Signatur ok"
 done
 ```
 
@@ -111,20 +117,20 @@ Bastion folgt [Semantic Versioning](https://semver.org/lang/de/): Patch-Versione
    docker compose exec backup bastion-backup now
    ```
 
-3. Neue Version eintragen und starten. Ändern sich Compose-Datei, Caddyfile oder `.env.example` (steht im Changelog), die Dateien aus dem neuen Installationspaket übernehmen und die eigene `.env` behalten.
-
-   ```ini
-   BASTION_VERSION=2.4.1
-   ```
+3. Im Ordner der Installation `update.sh` des neuen Releases ausführen:
 
    ```bash
-   docker compose pull && docker compose up -d
+   curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/update.sh | bash
    ```
+
+   Das Skript lädt `compose.yml` und `env.example` des Releases und prüft sie (Abschnitt [Herkunft prüfen](#herkunft-prüfen)), erstellt ein Datenbank-Backup, sichert die bisherige `compose.yml` als `compose.yml.bak-<Zeitpunkt>`, übernimmt ein eigenes Caddyfile und startet die neuen Images. Die eigene `.env` bleibt; neue Einstellungen aus `.env.example` zeigt es an. Für eine bestimmte Version statt der neuesten: `…/releases/download/v2.13.0/update.sh`.
+
+   Die Images stehen per Digest in `compose.yml`; `BASTION_VERSION` in `.env` wird ab 2.13.0 nicht mehr verwendet. Wer bisher so aktualisiert hat, wechselt einmalig mit `update.sh`. Eigene Änderungen an `compose.yml` (außer dem Caddyfile) danach aus der gesicherten Datei nachziehen.
 
    Der Dienst `migrate` passt die Datenbank beim Start automatisch an.
 4. Kontrolle: `docker compose ps` (alle Dienste `healthy`), Version unten in der Seitenleiste.
 
-**Zurückrollen:** Datenbank-Migrationen laufen nur vorwärts. Eine ältere Version startet nicht zuverlässig auf einer Datenbank, die eine neuere Version angepasst hat. Deshalb immer zusammen zurück: `BASTION_VERSION` auf die alte Version setzen, `docker compose pull`, dann das Backup von Schritt 2 wiederherstellen (Abschnitt [Datenbank-Backup](#datenbank-backup), *Wiederherstellen*). Änderungen seit dem Update gehen dabei verloren.
+**Zurückrollen:** Datenbank-Migrationen laufen nur vorwärts. Eine ältere Version startet nicht zuverlässig auf einer Datenbank, die eine neuere Version angepasst hat. Deshalb immer zusammen zurück: die gesicherte `compose.yml.bak-<Zeitpunkt>` wieder als `compose.yml` einsetzen (bei Installationen vor 2.13.0: `BASTION_VERSION` auf die alte Version setzen), `docker compose pull`, dann das Backup von Schritt 2 wiederherstellen (Abschnitt [Datenbank-Backup](#datenbank-backup), *Wiederherstellen*). Änderungen seit dem Update gehen dabei verloren.
 
 Die Browser-Erweiterung aktualisiert sich über den Chrome Web Store bzw. Firefox Add-ons unabhängig vom Server. Ältere und neuere Erweiterungen funktionieren mit jedem Server derselben Hauptversion.
 

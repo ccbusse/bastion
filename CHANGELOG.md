@@ -18,6 +18,7 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ### Sicherheit
 Umsetzung der Sicherheitsanalyse vom 2026-12-04 (Übersicht in docs/SECURITY.md, Abschnitt 9):
+- F-01: Die `compose.yml` eines Releases legt alle Images per Digest fest; Docker startet damit genau das geprüfte und signierte Image. `install.sh` und das neue `update.sh` prüfen die geladenen Dateien gegen die Prüfsummenliste `SHA256SUMS`, und wenn cosign installiert ist, auch deren Signatur und die aller Images. Die Prüfsummenliste wird im Release signiert (`SHA256SUMS.sigstore.json`).
 - F-02: Änderung und Audit-Eintrag gelingen oder scheitern gemeinsam. Jede ändernde Anfrage läuft in einer Datenbank-Transaktion, ihre Audit-Einträge werden darin unmittelbar vor dem Bestätigen geschrieben. Erwartete Fehler wie ein falsches Passwort werden weiterhin protokolliert.
 - F-03: Neu laden (F5) sperrt den Tresor wieder. Die mit 2.8.0 eingeführte verschlüsselte Ablage der entsperrten Schlüssel im Tab ist samt Server-Endpunkt entfernt; die Schlüssel liegen wieder nur im Arbeitsspeicher der geöffneten Seite.
 - F-04: Die Browser-Erweiterung füllt nur noch aus, wenn die Seite genau die im Eintrag gespeicherte Herkunft hat: Protokoll, Host und Port. `www.example.de` und `example.de` gelten nicht mehr als gleich, ein anderer Port ebenfalls nicht. Unmittelbar vor dem Ausfüllen wird die Seite in ihr selbst noch einmal mit dem Eintrag verglichen.
@@ -27,6 +28,8 @@ Umsetzung der Sicherheitsanalyse vom 2026-12-04 (Übersicht in docs/SECURITY.md,
 - F-08: `/api/health` nennt keine Version mehr, `/api/auth/status` nur noch die Hauptversion. Die genaue Version sehen angemeldete System-Admins in den Systemeinstellungen.
 
 ### Hinweise zum Update
+- Aktualisieren ab jetzt mit `update.sh` (siehe Betriebsanleitung, *Aktualisieren*): Es lädt die `compose.yml` des Releases mit per Digest festgelegten Images, prüft sie, erstellt ein Backup und startet neu. `BASTION_VERSION` in `.env` wird nicht mehr verwendet. Eigene Änderungen an `compose.yml` (außer dem Caddyfile) aus der gesicherten Kopie nachziehen.
+- Empfohlen: [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) auf dem Server installieren, dann prüfen `install.sh` und `update.sh` auch die Signaturen.
 - Datenbank-Migration `0010_session_active_tenant` (neue Spalte, läuft automatisch beim Start).
 - Neu laden (F5) verlangt wieder das Masterpasswort, wie vor 2.8.0.
 - Browser-Erweiterung: Einträge, deren URL sich nur durch `www.` oder den Port von der Anmeldeseite unterscheidet, werden nicht mehr vorgeschlagen. Dann die URL im Eintrag genau so eintragen, wie sie im Browser steht (z. B. `https://www.example.de`).

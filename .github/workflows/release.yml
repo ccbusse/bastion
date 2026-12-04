@@ -157,6 +157,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write   # cosign keyless: Signatur der Prüfsummenliste über die Identität dieses Workflows
     env:
       VERSION: ${{ needs.check.outputs.version }}
     steps:
@@ -172,8 +173,12 @@ jobs:
         run: |
           set -euo pipefail
           pkg="bastion-$VERSION"
+          # Images per Digest festschreiben (Sicherheitsanalyse F-01): Ausgeliefert wird genau das geprüfte, signierte Image
+          bash scripts/pin-images.sh compose.yml . compose.pinned.yml
+          grep -q "/bastion:$VERSION@sha256:" compose.pinned.yml || { echo "::error::Digest für $VERSION fehlt in compose.yml"; exit 1; }
           mkdir -p "$pkg/docs"
-          cp compose.yml .env.example README.md README.de.md CHANGELOG.md LICENSE "$pkg/"
+          cp compose.pinned.yml "$pkg/compose.yml"
+          cp .env.example README.md README.de.md CHANGELOG.md LICENSE "$pkg/"
           cp caddy/Caddyfile "$pkg/Caddyfile"
           cp docs/SECURITY.md docs/OPERATIONS.md docs/OPERATIONS.de.md "$pkg/docs/"
           cat digest-*.txt > "$pkg/IMAGES.txt"
@@ -182,11 +187,13 @@ jobs:
           # Einzelne Dateien für die Installation mit install.sh (lädt compose.yml und env.example aus genau diesem Release).
           # Release-Dateien dürfen nicht mit einem Punkt beginnen, daher env.example statt .env.example.
           mkdir -p install
-          cp compose.yml install/compose.yml
+          cp compose.pinned.yml install/compose.yml
           cp .env.example install/env.example
-          sed "s/__BASTION_RELEASE__/$TAG/" scripts/install.sh > install/install.sh
-          grep -q "RELEASE=\"$TAG\"" install/install.sh || { echo "::error::Version nicht in install.sh eingesetzt"; exit 1; }
-          (cd install && sha256sum compose.yml env.example install.sh > SHA256SUMS)
+          for s in install update; do
+            sed "s/__BASTION_RELEASE__/$TAG/" "scripts/$s.sh" > "install/$s.sh"
+            grep -q "RELEASE=\"$TAG\"" "install/$s.sh" || { echo "::error::Version nicht in $s.sh eingesetzt"; exit 1; }
+          done
+          (cd install && sha256sum compose.yml env.example install.sh update.sh > SHA256SUMS)
           {
             awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md
             echo
@@ -202,15 +209,29 @@ jobs:
             echo "curl -fsSL https://github.com/ccbusse/bastion/releases/download/$TAG/install.sh | bash"
             echo '```'
             echo
-            echo "Alternativ das Installationspaket. Signatur prüfen und Details: docs/OPERATIONS.md (Deutsch: docs/OPERATIONS.de.md)."
+            echo "### Aktualisieren"
+            echo
+            echo '```bash'
+            echo "cd bastion && curl -fsSL https://github.com/ccbusse/bastion/releases/download/$TAG/update.sh | bash"
+            echo '```'
+            echo
+            echo "Beide Skripte prüfen die Dateien gegen SHA256SUMS und, wenn cosign installiert ist, die Signaturen von Prüfsummen und Images. Die Images stehen per Digest in compose.yml. Details: docs/OPERATIONS.md (Deutsch: docs/OPERATIONS.de.md)."
           } > notes.md
           cat notes.md
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Prüfsummen signieren (cosign keyless)
+        run: |
+          set -euo pipefail
+          cosign sign-blob --yes --bundle install/SHA256SUMS.sigstore.json install/SHA256SUMS
+          cosign verify-blob --bundle install/SHA256SUMS.sigstore.json \
+            --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]|heads/master)' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com install/SHA256SUMS
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          files=("bastion-$VERSION.tar.gz" "bastion-$VERSION.tar.gz.sha256" install/compose.yml install/env.example install/install.sh install/SHA256SUMS)
+          files=("bastion-$VERSION.tar.gz" "bastion-$VERSION.tar.gz.sha256" install/compose.yml install/env.example install/install.sh install/update.sh install/SHA256SUMS install/SHA256SUMS.sigstore.json)
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "${files[@]}" --clobber
             gh release edit "$TAG" --notes-file notes.md

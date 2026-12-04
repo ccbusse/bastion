@@ -31,13 +31,13 @@ Installation von Hand, Signaturprüfung der Images, Betrieb hinter einem Reverse
 
 ## Aktualisieren
 
-Zuerst das [Changelog](CHANGELOG.md) lesen, dann:
+Zuerst das [Changelog](CHANGELOG.md) lesen, dann im Ordner der Installation:
 
 ```bash
-docker compose exec backup bastion-backup now   # vorher sichern
-# BASTION_VERSION in .env auf die neue Version setzen
-docker compose pull && docker compose up -d
+curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/update.sh | bash
 ```
+
+Das Skript prüft die Dateien des Releases (Prüfsummen, mit installiertem [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) auch die Signaturen), erstellt ein Backup und startet die neue Version. Die Images sind darin per Digest festgelegt.
 
 ## Mehr
 
