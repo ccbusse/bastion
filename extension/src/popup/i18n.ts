@@ -59,9 +59,10 @@ const de = {
     cardholder: 'Karteninhaber', brand: 'Marke', number: 'Kartennummer', expiry: 'Gültig bis', cvv: 'Prüfnummer', pin: 'PIN',
     accountHolder: 'Kontoinhaber', bankName: 'Bank', iban: 'IBAN', bic: 'BIC', onlineBankingId: 'Online-Banking-Kennung',
     host: 'Host', publicKey: 'Öffentlicher Schlüssel', privateKey: 'Privater Schlüssel', passphrase: 'Passphrase',
+    userId: 'Benutzer-ID', fingerprint: 'Fingerprint', expires: 'Gültig bis',
     service: 'Dienst', keyId: 'Schlüssel-ID', apiKey: 'API-Schlüssel', apiSecret: 'API-Secret',
   } as Record<string, string>,
-  types: { LOGIN: 'Zugangsdaten', NOTE: 'Sichere Notiz', CARD: 'Zahlungskarte', BANK_ACCOUNT: 'Bankkonto', SSH_KEY: 'SSH-Schlüssel', API_KEY: 'API-Schlüssel' } as Record<string, string>,
+  types: { LOGIN: 'Zugangsdaten', NOTE: 'Sichere Notiz', CARD: 'Zahlungskarte', BANK_ACCOUNT: 'Bankkonto', SSH_KEY: 'SSH-Schlüssel', GPG_KEY: 'GPG-Schlüssel', API_KEY: 'API-Schlüssel' } as Record<string, string>,
   errors: {
     INVALID_CREDENTIALS: 'E-Mail-Adresse oder Masterpasswort ist falsch – oder das Konto ist vorübergehend gesperrt.',
     INVALID_MFA_CODE: 'Der Code ist ungültig.',
@@ -141,9 +142,10 @@ const en: typeof de = {
     cardholder: 'Cardholder', brand: 'Brand', number: 'Card number', expiry: 'Expiry', cvv: 'Security code', pin: 'PIN',
     accountHolder: 'Account holder', bankName: 'Bank', iban: 'IBAN', bic: 'BIC', onlineBankingId: 'Online banking ID',
     host: 'Host', publicKey: 'Public key', privateKey: 'Private key', passphrase: 'Passphrase',
+    userId: 'User ID', fingerprint: 'Fingerprint', expires: 'Expires',
     service: 'Service', keyId: 'Key ID', apiKey: 'API key', apiSecret: 'API secret',
   },
-  types: { LOGIN: 'Login', NOTE: 'Secure note', CARD: 'Payment card', BANK_ACCOUNT: 'Bank account', SSH_KEY: 'SSH key', API_KEY: 'API key' },
+  types: { LOGIN: 'Login', NOTE: 'Secure note', CARD: 'Payment card', BANK_ACCOUNT: 'Bank account', SSH_KEY: 'SSH key', GPG_KEY: 'GPG key', API_KEY: 'API key' },
   errors: {
     INVALID_CREDENTIALS: 'Email address or master password is wrong – or the account is temporarily locked.',
     INVALID_MFA_CODE: 'The code is invalid.',

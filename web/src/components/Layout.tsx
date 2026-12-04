@@ -47,6 +47,7 @@ import type { VaultSearch } from '../lib/search';
 import type { FolderInfo } from '../lib/types';
 import { useVaultSearch } from '../state/search';
 import { Highlight } from './Highlight';
+import { Toaster } from './Toast';
 import { cx, useErrorMessage } from './ui';
 
 function NavItem({ to, icon, children, active, indent, tour }: { to: string; icon: ReactNode; children: ReactNode; active?: boolean; indent?: boolean; tour?: string }) {
@@ -133,7 +134,7 @@ function FolderNav({ folders, current, search, qs }: { folders: FolderInfo[]; cu
             {canView ? (
               <NavLink
                 to={`/vault?f=${f.id}${qs}`}
-                onClick={() => withChildren.has(f.id) && setFolderOpen(f.id, true)}
+                onClick={() => withChildren.has(f.id) && setFolderOpen(f.id, !(current === f.id && isOpen(f.id)))}
                 className={cx(
                   'flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm transition-colors',
                   current === f.id ? 'bg-white/10 font-medium text-white' : 'text-brand-200 hover:bg-white/5 hover:text-white',
@@ -145,7 +146,7 @@ function FolderNav({ folders, current, search, qs }: { folders: FolderInfo[]; cu
               </NavLink>
             ) : (
               <span
-                onClick={() => withChildren.has(f.id) && setFolderOpen(f.id, true)}
+                onClick={() => withChildren.has(f.id) && setFolderOpen(f.id, !isOpen(f.id))}
                 className={cx('flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm text-brand-400', mark)}
               >
                 {label}
@@ -545,6 +546,7 @@ export function Layout() {
             <Outlet />
           </main>
           <ReauthHost />
+          <Toaster />
         </div>
       </div>
     </TourContext.Provider>

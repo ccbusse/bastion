@@ -1,3 +1,4 @@
+import { ITEM_TYPES } from '../../../web/src/lib/items';
 import { getSession, getSettings } from './storage';
 
 export class ApiError extends Error {
@@ -27,7 +28,8 @@ export function normalizeVaultUrl(input: string): string {
 export async function api<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unknown, opts: { base?: string; auth?: boolean } = {}): Promise<T> {
   const base = opts.base ?? (await getSettings()).vaultUrl;
   if (!base) throw new ApiError(0, 'NO_VAULT');
-  const headers: Record<string, string> = { 'x-requested-with': 'bastion', 'x-bastion-client': 'extension' };
+  // x-bastion-item-types: Eintragstypen, die diese Erweiterung anzeigen kann; der Server liefert nur diese (ältere Erweiterungen senden ihn nicht)
+  const headers: Record<string, string> = { 'x-requested-with': 'bastion', 'x-bastion-client': 'extension', 'x-bastion-item-types': ITEM_TYPES.join(',') };
   if (body !== undefined) headers['content-type'] = 'application/json';
   if (opts.auth !== false) {
     const { token } = await getSession();

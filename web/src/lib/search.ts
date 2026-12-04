@@ -7,7 +7,7 @@ export function normalizeQuery(q: string | null | undefined) {
 
 /** Felder eines Eintrags, die durchsucht werden (Notizen bewusst nicht). */
 export function searchableFields(i: DecryptedItem) {
-  return [i.overview.name, i.overview.username, i.overview.url, i.overview.service, i.overview.host, i.overview.bankName];
+  return [i.overview.name, i.overview.username, i.overview.url, i.overview.service, i.overview.host, i.overview.bankName, i.overview.userId, i.overview.fingerprint];
 }
 
 export function textMatches(text: string | null | undefined, q: string) {

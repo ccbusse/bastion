@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Building2, Folder, Layers } from 'lucide-react';
 import { useOwnTenantFingerprint } from '../../components/TrustAnchor';
 import { fingerprint } from '../../lib/crypto/primitives';
 import { useUnlocked } from '../../state/session';
@@ -55,6 +56,22 @@ export const adminRoles = (roles: Role[] | undefined) => (roles ?? []).filter(is
 /** Höchstes enthaltenes Tresorrecht (die Stufen schließen die darunter ein). */
 export function topVaultPermission(permissions: string[]) {
   return [...VAULT_PERMISSIONS].reverse().find((p) => permissions.includes(p));
+}
+
+/** Farbe je Zugriffsstufe: Betrachter grau, Leser blau, Bearbeiter grün, Manager gold. */
+const LEVEL_COLORS = ['gray', 'gray', 'blue', 'green', 'gold'] as const;
+
+/** Zugriffsstufe als farbiges Abzeichen; label überschreibt den Namen (z. B. ältere eigene Rollen). */
+export function LevelBadge({ level, label }: { level: number; label?: string }) {
+  const { t } = useTranslation();
+  const name = label ?? (level ? t(`builtinRole.${ACCESS_LEVEL_KEYS[level - 1]}`) : '–');
+  return <Badge color={LEVEL_COLORS[level] ?? 'gray'}>{name}</Badge>;
+}
+
+/** Symbol für einen Bereich: alle Abteilungen, Abteilung oder Ordner. */
+export function ScopeIcon({ type }: { type: ScopeType }) {
+  const cls = 'h-4 w-4 shrink-0 text-slate-400';
+  return type === 'TENANT' ? <Layers className={cls} /> : type === 'DEPARTMENT' ? <Building2 className={cls} /> : <Folder className={cls} />;
 }
 
 /** Kurzbeschreibung einer Zugriffsstufe bzw. Rolle. */

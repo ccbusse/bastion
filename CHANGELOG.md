@@ -7,6 +7,18 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+### Neu
+- Neuer Eintragstyp **GPG-Schlüssel**: Benutzer-ID, Fingerprint/Key-ID, Gültigkeit und öffentlicher Schlüssel in der Übersicht; privater Schlüssel, Passphrase und Notizen geheim. Auch in der Suche, im Export und im Notfall-Werkzeug.
+- Rechte eines Benutzers (*Benutzer → Rollen*): Die Zugriffsstufen sind nach Bereich gruppiert, mit farbigem Abzeichen je Stufe und der dort wirksamen Stufe, auch geerbter. Vergaben, die in einer höheren Stufe enthalten oder von einem übergeordneten Bereich überdeckt sind, werden blass mit Erklärung angezeigt.
+
+### Geändert
+- Seitenleiste: Ein Klick auf einen geöffneten, aufgeklappten Ordner klappt ihn wieder zu.
+- Rechte-Dialog: Eine gewählte, aber nicht gewährte Zugriffsstufe oder Verwaltungsrolle geht beim Schließen verloren; ein kurzer Hinweis sagt das jetzt.
+- Browser-Erweiterung: zeigt GPG-Schlüssel an und kommt mit künftigen, ihr unbekannten Eintragstypen zurecht.
+
+### Hinweise zum Update
+- Ältere Browser-Erweiterungen kennen den GPG-Schlüssel nicht; der Server liefert ihnen solche Einträge deshalb nicht aus, alles andere funktioniert wie bisher. GPG-Schlüssel erscheinen in der Erweiterung, sobald die neue Version aus dem Chrome Web Store bzw. von Firefox Add-ons installiert ist.
+
 ## [2.12.0] – 2026-12-01
 
 ### Neu

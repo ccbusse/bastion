@@ -98,7 +98,10 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
     {
         var user = Auth.User;
         var ctx = await perms.ForUser(user);
-        var personal = await db.Items.AsNoTracking().Where(i => i.OwnerId == user.Id && i.DeletedAt == null).ToListAsync();
+        // Browser-Erweiterungen bekommen nur Eintragstypen, die sie kennen (ältere brechen bei unbekannten ab)
+        var types = Auth.Session.Client == SessionClient.EXTENSION ? ItemTypes.SupportedBy(Request.Headers[ItemTypes.SupportedHeader].ToString()) : null;
+        var personal = (await db.Items.AsNoTracking().Where(i => i.OwnerId == user.Id && i.DeletedAt == null).ToListAsync())
+            .Where(i => types is null || types.Contains(i.Type)).ToList();
         var output = personal.Select(i => View(i, true, true)).ToList();
         var permsById = await ReadableFolders(user, ctx);
         var ids = permsById.Keys.ToList();
@@ -108,6 +111,7 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
             var items = await db.Items.AsNoTracking().Where(i => i.FolderId != null && ids.Contains(i.FolderId.Value) && i.DeletedAt == null).ToListAsync();
             foreach (var i in items)
             {
+                if (types is not null && !types.Contains(i.Type)) continue;
                 var fp = permsById[i.FolderId!.Value];
                 output.Add(View(i, fp.Contains(P.VaultReveal), fp.Contains(P.VaultEdit)));
             }

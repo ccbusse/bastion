@@ -10,13 +10,30 @@ namespace Bastion.Server.Controllers;
 
 public static class ItemTypes
 {
-    public static readonly string[] All = ["LOGIN", "NOTE", "CARD", "BANK_ACCOUNT", "SSH_KEY", "API_KEY"];
+    public static readonly string[] All = ["LOGIN", "NOTE", "CARD", "BANK_ACCOUNT", "SSH_KEY", "API_KEY", "GPG_KEY"];
     public static ItemType Parse(string s) => Enum.Parse<ItemType>(s);
+
+    /// <summary>Typen, die jede Browser-Erweiterung kennt. Neuere Erweiterungen nennen weitere im Header x-bastion-item-types.</summary>
+    public static readonly ItemType[] Legacy = [ItemType.LOGIN, ItemType.NOTE, ItemType.CARD, ItemType.BANK_ACCOUNT, ItemType.SSH_KEY, ItemType.API_KEY];
+
+    public const string SupportedHeader = "x-bastion-item-types";
+
+    /// <summary>
+    /// Typen, die eine Erweiterung anzeigen kann. Ältere Erweiterungen kennen nur die ursprünglichen Typen und brechen bei
+    /// unbekannten ab; deshalb bekommen sie nur diese. Unbekannte Namen im Header werden ignoriert.
+    /// </summary>
+    public static HashSet<ItemType> SupportedBy(string? header)
+    {
+        var types = new HashSet<ItemType>(Legacy);
+        foreach (var name in (header ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            if (char.IsLetter(name[0]) && Enum.TryParse<ItemType>(name, ignoreCase: false, out var t) && Enum.IsDefined(t)) types.Add(t);
+        return types;
+    }
 }
 
 public class ItemBodyDto
 {
-    [AllowedValues("LOGIN", "NOTE", "CARD", "BANK_ACCOUNT", "SSH_KEY", "API_KEY")] public required string Type { get; init; }
+    [AllowedValues("LOGIN", "NOTE", "CARD", "BANK_ACCOUNT", "SSH_KEY", "API_KEY", "GPG_KEY")] public required string Type { get; init; }
     /// <summary>Pflichtfeld; null = persönlicher Tresor.</summary>
     public required Guid? FolderId { get; init; }
     [Enc(20_000)] public required string Overview { get; init; }

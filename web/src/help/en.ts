@@ -68,7 +68,7 @@ export const articlesEn: Article[] = [
       { h: 'Create a new item' },
       { steps: [
         'On the left, choose the folder the item belongs to, or **Personal vault**.',
-        'Click **New item** and pick the type: login, secure note, payment card, bank account, SSH key or API key.',
+        'Click **New item** and pick the type: login, secure note, payment card, bank account, SSH key, GPG key or API key.',
         'Fill in the fields. The magic wand in the password field creates a strong password; length and character sets (e.g. no symbols) can be adjusted right below it. There is also the [password generator](/tools/generator).',
         'Save. All fields are encrypted in your browser first.',
       ] },
