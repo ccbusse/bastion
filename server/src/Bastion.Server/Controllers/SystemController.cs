@@ -237,10 +237,16 @@ public sealed partial class SystemController(
         return OkResult;
     }
 
+    /// <summary>
+    /// Aktiven Tenant setzen. Das Konto merkt sich den Wert als Standard für neue Anmeldungen; wechselt der Benutzer selbst,
+    /// gilt der Wechsel für seine aktuelle Sitzung, nicht für seine anderen Sitzungen (Sicherheitsanalyse F-06).
+    /// </summary>
     private async Task SwitchTo(Guid userId, Guid? tenantId)
     {
         var now = DateTime.UtcNow;
         await db.Users.Where(u => u.Id == userId).ExecuteUpdateAsync(u => u.SetProperty(x => x.TenantId, tenantId).SetProperty(x => x.UpdatedAt, now));
+        if (userId == Auth.User.Id)
+            await db.Sessions.Where(s => s.Id == Auth.Session.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.ActiveTenantId, tenantId));
     }
 
     private async Task JoinTenant(Guid tenantId)

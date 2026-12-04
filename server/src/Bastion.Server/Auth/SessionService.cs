@@ -27,9 +27,13 @@ public sealed class SessionService(BastionDb db, AppConfig config, CryptoUtil cr
     {
         var token = CryptoUtil.RandomToken(32);
         var ttl = ShortLived(scope) ?? TimeSpan.FromHours(config.SessionMaxHours);
+        // System-Admins: Sitzung auf den aktuell gewählten Tenant festlegen, damit ein späterer Wechsel in einer anderen
+        // Sitzung (z. B. der Browser-Erweiterung) diese nicht mitzieht
+        var owner = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.SystemRole, u.TenantId }).FirstOrDefaultAsync();
         db.Sessions.Add(new Session
         {
             UserId = userId,
+            ActiveTenantId = owner?.SystemRole == SystemRole.SYSTEM_ADMIN ? owner.TenantId : null,
             Scope = scope,
             Client = target.Client,
             Label = target is SessionTarget.Extension e ? e.Label : null,
@@ -77,7 +81,28 @@ public sealed class SessionService(BastionDb db, AppConfig config, CryptoUtil cr
             await db.Sessions.Where(s => s.Id == session.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.LastSeenAt, now));
             session.LastSeenAt = now;
         }
+        await ApplySessionTenant(session);
         return session;
+    }
+
+    /// <summary>
+    /// Aktiver Tenant der Sitzung (System-Admins): gilt für diese Anfrage, solange der System-Admin dem Tenant noch angehört;
+    /// sonst wie bisher der Tenant des Kontos. Der Wert wird nur im Speicher gesetzt und für EF als unverändert markiert,
+    /// damit er nie über ein späteres SaveChanges ins Konto gelangt.
+    /// </summary>
+    private async Task ApplySessionTenant(Session session)
+    {
+        var user = session.User;
+        if (user.SystemRole != SystemRole.SYSTEM_ADMIN || session.ActiveTenantId is not { } t || t == user.TenantId) return;
+        var member = await db.RoleAssignments.AnyAsync(a => a.UserId == user.Id && a.TenantId == t && a.ScopeType == ScopeType.TENANT);
+        if (!member) return;
+        var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == t);
+        if (tenant is null) return;
+        var entry = db.Entry(user);
+        user.Tenant = tenant;
+        entry.Property(u => u.TenantId).CurrentValue = t;
+        entry.Property(u => u.TenantId).OriginalValue = t;
+        entry.Property(u => u.TenantId).IsModified = false;
     }
 
     public Task Revoke(Guid sessionId) => db.Sessions.Where(s => s.Id == sessionId).ExecuteDeleteAsync();

@@ -276,6 +276,11 @@ public class Session
     public DateTime? ReauthAt { get; set; }
     /// <summary>Erster vollständiger Abruf der Einträge in dieser Sitzung (Audit "items.listed" nur einmal je Sitzung).</summary>
     public DateTime? ItemsListedAt { get; set; }
+    /// <summary>
+    /// Aktiver Tenant dieser Sitzung (nur System-Admins). Ein Wechsel gilt damit nur für diese Sitzung, nicht für andere
+    /// Geräte oder die Browser-Erweiterung. Leer: users.tenant_id (Standard für neue Anmeldungen).
+    /// </summary>
+    public Guid? ActiveTenantId { get; set; }
 }
 
 /// <summary>Append-only (DB-Trigger) mit HMAC-Hash-Kette zur Manipulationserkennung.</summary>
