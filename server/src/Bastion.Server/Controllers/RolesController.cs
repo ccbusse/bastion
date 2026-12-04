@@ -214,6 +214,14 @@ public sealed class RolesController(BastionDb db, PermissionService perms, Audit
         }
         await db.RoleAssignments.Where(x => x.Id == a.Id).ExecuteDeleteAsync();
         await perms.PruneKeys(tenantId);
+        // System-Admin ohne Tenant-Rolle hier ist kein Mitglied mehr: Tenant aus seinen Sitzungen und als Kontostandard entfernen
+        // (die Sitzungsprüfung verwirft ihn ohnehin; so bleibt auch in der Datenbank nichts Veraltetes stehen)
+        if (!await db.RoleAssignments.AnyAsync(x => x.TenantId == tenantId && x.UserId == a.UserId && x.ScopeType == ScopeType.TENANT)
+            && await db.Users.AnyAsync(u => u.Id == a.UserId && u.SystemRole == SystemRole.SYSTEM_ADMIN))
+        {
+            await db.Sessions.Where(s => s.UserId == a.UserId && s.ActiveTenantId == tenantId).ExecuteUpdateAsync(u => u.SetProperty(s => s.ActiveTenantId, (Guid?)null));
+            await db.Users.Where(u => u.Id == a.UserId && u.TenantId == tenantId).ExecuteUpdateAsync(u => u.SetProperty(x => x.TenantId, (Guid?)null));
+        }
         await audit.Log(new AuditEntry("assignment.deleted",
             TenantId: tenantId,
             Actor: Actor.Of(Auth.User),

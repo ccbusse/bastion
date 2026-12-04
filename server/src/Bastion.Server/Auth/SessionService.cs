@@ -86,22 +86,26 @@ public sealed class SessionService(BastionDb db, AppConfig config, CryptoUtil cr
     }
 
     /// <summary>
-    /// Aktiver Tenant der Sitzung (System-Admins): gilt für diese Anfrage, solange der System-Admin dem Tenant noch angehört;
-    /// sonst wie bisher der Tenant des Kontos. Der Wert wird nur im Speicher gesetzt und für EF als unverändert markiert,
-    /// damit er nie über ein späteres SaveChanges ins Konto gelangt.
+    /// Aktiver Tenant eines System-Admins für diese Anfrage. Bei jeder Anfrage gegen die aktuelle Mitgliedschaft geprüft
+    /// (Rollenzuweisung auf Tenant-Ebene), damit ein entzogener Tenant in keiner Sitzung weiterlebt (Nachprüfung N-01):
+    /// zuerst der Tenant der Sitzung, sonst der Standard des Kontos, sonst keiner. Der Wert wird nur im Speicher gesetzt
+    /// und für EF als unverändert markiert, damit er nie über ein späteres SaveChanges ins Konto gelangt.
     /// </summary>
     private async Task ApplySessionTenant(Session session)
     {
         var user = session.User;
-        if (user.SystemRole != SystemRole.SYSTEM_ADMIN || session.ActiveTenantId is not { } t || t == user.TenantId) return;
-        var member = await db.RoleAssignments.AnyAsync(a => a.UserId == user.Id && a.TenantId == t && a.ScopeType == ScopeType.TENANT);
-        if (!member) return;
-        var tenant = await db.Tenants.FirstOrDefaultAsync(x => x.Id == t);
-        if (tenant is null) return;
+        if (user.SystemRole != SystemRole.SYSTEM_ADMIN) return;
+        var memberOf = await db.RoleAssignments.Where(a => a.UserId == user.Id && a.ScopeType == ScopeType.TENANT)
+            .Select(a => a.TenantId).Distinct().ToListAsync();
+        Guid? chosen = session.ActiveTenantId is { } s && memberOf.Contains(s) ? s
+            : user.TenantId is { } own && memberOf.Contains(own) ? own
+            : null;
+        if (chosen == user.TenantId) return;
+        var tenant = chosen is { } c ? await db.Tenants.FirstOrDefaultAsync(x => x.Id == c) : null;
         var entry = db.Entry(user);
         user.Tenant = tenant;
-        entry.Property(u => u.TenantId).CurrentValue = t;
-        entry.Property(u => u.TenantId).OriginalValue = t;
+        entry.Property(u => u.TenantId).CurrentValue = tenant?.Id;
+        entry.Property(u => u.TenantId).OriginalValue = tenant?.Id;
         entry.Property(u => u.TenantId).IsModified = false;
     }
 

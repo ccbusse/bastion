@@ -95,13 +95,16 @@ public sealed class AuditService(IDbContextFactory<BastionDb> dbFactory, Bastion
     /// <summary>Ab jetzt Einträge sammeln, bis <see cref="FlushDeferred"/> sie in die Transaktion der Anfrage schreibt.</summary>
     public void DeferToRequestTransaction() => deferred ??= [];
 
-    /// <summary>Gesammelte Einträge in der laufenden Transaktion der Anfrage schreiben (unmittelbar vor deren Bestätigung).</summary>
+    /// <summary>
+    /// Gesammelte Einträge in der laufenden Transaktion der Anfrage schreiben (unmittelbar vor deren Bestätigung).
+    /// Die Einträge bleiben gesammelt, bis die Transaktion bestätigt ist (<see cref="DiscardDeferred"/>): Scheitert Schreiben
+    /// oder Bestätigen, kann <see cref="FlushDeferredStandalone"/> sie noch eigenständig nachtragen.
+    /// </summary>
     public async Task FlushDeferred()
     {
-        var items = TakeDeferred();
-        if (items.Count == 0) return;
+        if (deferred is not { Count: > 0 }) return;
         var tx = requestDb.Database.CurrentTransaction ?? throw new InvalidOperationException("Keine Transaktion der Anfrage");
-        await Write(items, tx);
+        await Write(deferred.ToList(), tx);
     }
 
     /// <summary>Gesammelte Einträge eigenständig schreiben, nachdem die Transaktion der Anfrage nicht bestätigt werden konnte.</summary>

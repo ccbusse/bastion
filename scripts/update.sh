@@ -9,7 +9,7 @@
 # Einstellungen über die Umgebung (alle optional):
 #   BASTION_DIR          Ordner der Installation (Standard: aktueller Ordner)
 #   BASTION_SKIP_BACKUP  ja: kein Backup vor dem Update (nicht empfohlen)
-#   BASTION_REQUIRE_SIGNATURE, BASTION_SKIP_VERIFY, BASTION_BASE_URL  wie bei install.sh
+#   BASTION_ALLOW_UNSIGNED, BASTION_SKIP_VERIFY, BASTION_BASE_URL  wie bei install.sh
 set -euo pipefail
 umask 077
 
@@ -31,7 +31,7 @@ download() { # download URL ZIEL
 }
 
 # ---------- Herkunft prüfen (Sicherheitsanalyse F-01; gleich wie in install.sh) ----------
-SIG_IDENTITY='^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]|heads/master)'
+SIG_IDENTITY='^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$'
 SIG_ISSUER=https://token.actions.githubusercontent.com
 is_yes() { [[ $(printf %s "${1:-}" | tr "[:upper:]" "[:lower:]") =~ ^(j|ja|y|yes)$ ]]; }
 verify_release() { # verify_release VERZEICHNIS DATEI… (die Dateien liegen unter ihrem Namen im Release im VERZEICHNIS)
@@ -67,11 +67,11 @@ verify_release() { # verify_release VERZEICHNIS DATEI… (die Dateien liegen unt
       done
     fi
     info "Signaturen von Prüfsummen und Images ok (cosign)."
-  elif is_yes "${BASTION_REQUIRE_SIGNATURE:-}"; then
-    fail "BASTION_REQUIRE_SIGNATURE ist gesetzt, aber cosign ist nicht installiert (https://docs.sigstore.dev/cosign/system_config/installation/)."
+  elif is_yes "${BASTION_ALLOW_UNSIGNED:-}"; then
+    info "WARNUNG: cosign fehlt, Signaturen nicht geprüft (BASTION_ALLOW_UNSIGNED). Geprüft sind nur Prüfsummen und Digests;"
+    info "         Prüfsummen und Dateien stammen dann aus derselben Quelle."
   else
-    info "Hinweis: cosign ist nicht installiert, die Signaturen werden nicht geprüft. Die Images sind trotzdem per Digest"
-    info "         festgelegt. Für die volle Prüfung cosign installieren: https://docs.sigstore.dev/cosign/system_config/installation/"
+    fail "cosign ist nicht installiert; ohne Signaturprüfung wird nichts installiert. Anleitung: https://github.com/ccbusse/bastion/blob/master/docs/OPERATIONS.de.md#cosign-installieren (bewusst ohne: BASTION_ALLOW_UNSIGNED=ja)."
   fi
 }
 

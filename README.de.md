@@ -19,10 +19,15 @@ Alle Einträge werden im Browser verschlüsselt. Der Server sieht weder Passwör
 
 ## Installation
 
-Du brauchst einen Linux-Server mit Docker und Compose v2.
+Du brauchst einen Linux-Server mit Docker, Compose v2 und [cosign](docs/OPERATIONS.de.md#cosign-installieren) (prüft die Signaturen).
 
 ```bash
-curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/install.sh | bash
+B=https://github.com/ccbusse/bastion/releases/latest/download
+curl -fsSLO "$B/install.sh" -O "$B/SHA256SUMS" -O "$B/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json SHA256SUMS \
+  --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  && grep -E ' [ *]install.sh$' SHA256SUMS | sha256sum -c - && bash install.sh
 ```
 
 Das Skript lädt die aktuelle Version, fragt nach deiner Domain, erzeugt alle Geheimnisse und startet Bastion. Danach die angezeigte Einrichtungsadresse öffnen und das eigene Masterpasswort festlegen.
@@ -34,7 +39,12 @@ Installation von Hand, Signaturprüfung der Images, Betrieb hinter einem Reverse
 Zuerst das [Changelog](CHANGELOG.md) lesen, dann im Ordner der Installation:
 
 ```bash
-curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/update.sh | bash
+B=https://github.com/ccbusse/bastion/releases/latest/download
+curl -fsSLO "$B/update.sh" -O "$B/SHA256SUMS" -O "$B/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json SHA256SUMS \
+  --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  && grep -E ' [ *]update.sh$' SHA256SUMS | sha256sum -c - && bash update.sh
 ```
 
 Das Skript prüft die Dateien des Releases (Prüfsummen, mit installiertem [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) auch die Signaturen), erstellt ein Backup und startet die neue Version. Die Images sind darin per Digest festgelegt.

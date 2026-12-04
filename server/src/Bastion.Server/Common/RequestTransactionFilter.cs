@@ -39,6 +39,8 @@ public sealed class RequestTransactionFilter(BastionDb db, AuditService audit, I
         {
             await audit.FlushDeferred();
             await tx.CommitAsync();
+            // Erst jetzt stehen die Einträge sicher in der Kette
+            audit.DiscardDeferred();
         }
         catch (Exception e) when (expected)
         {

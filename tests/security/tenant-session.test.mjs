@@ -56,4 +56,25 @@ describe('Aktiver Tenant je Sitzung (F-06)', () => {
     assert.notEqual(await activeTenant(other), T.t2.id);
     // für after(): wieder beitreten nicht nötig, Austritt aus t2 ist bereits erfolgt
   });
+
+  it('nach Entzug der Tenant-Rolle bleibt der Tenant in keiner Sitzung aktiv (Nachprüfung N-01)', async () => {
+    // Sitzung und Kontostandard zeigen beide auf t1: genau der Fall, in dem früher nicht mehr geprüft wurde
+    const s = await signedIn('S2');
+    assert.equal((await s.post(`/system/tenants/${T.t1.id}/switch`)).status, 200);
+    const other = await signedIn('S2');
+    const ext = await extLogin('S2');
+    for (const session of [s, other, ext]) assert.equal(await activeTenant(session), T.t1.id);
+    assert.ok((await other.get('/users/directory')).data.some((u) => u.id === U.A.id));
+
+    const A = await signedIn('A');
+    const row = (await A.get('/users')).data.find((u) => u.id === U.S2.id);
+    const tenantRoles = row.assignments.filter((a) => a.scopeType === 'TENANT');
+    assert.ok(tenantRoles.length > 0);
+    for (const a of tenantRoles) assert.equal((await A.del(`/assignments/${a.id}`)).status, 200);
+
+    for (const session of [s, other, ext]) assert.notEqual(await activeTenant(session), T.t1.id);
+    assert.ok(!(await other.get('/users/directory')).data.some((u) => u.id === U.A.id), 'Benutzerverzeichnis des entzogenen Tenants sichtbar');
+    // Eine neue Anmeldung startet ebenfalls nicht im entzogenen Tenant
+    assert.notEqual(await activeTenant(await signedIn('S2')), T.t1.id);
+  });
 });

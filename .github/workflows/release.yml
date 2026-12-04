@@ -25,6 +25,8 @@ concurrency:
 env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
   REGISTRY: ghcr.io/${{ github.repository_owner }}
+  # Identität des Release-Workflows in Signaturen (cosign keyless); dieselbe prüfen install.sh und update.sh
+  SIG_IDENTITY: '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$'
 
 jobs:
   check:
@@ -203,19 +205,21 @@ jobs:
             cat digest-*.txt
             echo '```'
             echo
-            echo "### Installation"
-            echo
-            echo '```bash'
-            echo "curl -fsSL https://github.com/ccbusse/bastion/releases/download/$TAG/install.sh | bash"
-            echo '```'
-            echo
-            echo "### Aktualisieren"
-            echo
-            echo '```bash'
-            echo "cd bastion && curl -fsSL https://github.com/ccbusse/bastion/releases/download/$TAG/update.sh | bash"
-            echo '```'
-            echo
-            echo "Beide Skripte prüfen die Dateien gegen SHA256SUMS und, wenn cosign installiert ist, die Signaturen von Prüfsummen und Images. Die Images stehen per Digest in compose.yml. Details: docs/OPERATIONS.md (Deutsch: docs/OPERATIONS.de.md)."
+            # Installation bzw. Aktualisierung: erst Skript und Prüfsummen laden, Signatur prüfen, dann ausführen (F-01)
+            for s in install update; do
+              [ "$s" = install ] && echo "### Installation" || echo "### Aktualisieren (im Ordner der Installation)"
+              echo
+              echo '```bash'
+              echo "B=https://github.com/ccbusse/bastion/releases/download/$TAG"
+              echo "curl -fsSLO \"\$B/$s.sh\" -O \"\$B/SHA256SUMS\" -O \"\$B/SHA256SUMS.sigstore.json\""
+              echo 'cosign verify-blob --bundle SHA256SUMS.sigstore.json SHA256SUMS \'
+              echo "  --certificate-identity-regexp '$SIG_IDENTITY' \\"
+              echo '  --certificate-oidc-issuer https://token.actions.githubusercontent.com \'
+              echo "  && grep -E ' [ *]$s\\.sh\$' SHA256SUMS | sha256sum -c - && bash $s.sh"
+              echo '```'
+              echo
+            done
+            echo "Voraussetzung ist cosign (Anleitung: docs/OPERATIONS.de.md, Abschnitt *cosign installieren*). Die Skripte prüfen die geladenen Dateien und die Signaturen aller Images; die Images stehen per Digest in compose.yml. Details: docs/OPERATIONS.md (Deutsch: docs/OPERATIONS.de.md)."
           } > notes.md
           cat notes.md
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
@@ -224,7 +228,7 @@ jobs:
           set -euo pipefail
           cosign sign-blob --yes --bundle install/SHA256SUMS.sigstore.json install/SHA256SUMS
           cosign verify-blob --bundle install/SHA256SUMS.sigstore.json \
-            --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]|heads/master)' \
+            --certificate-identity-regexp "$SIG_IDENTITY" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com install/SHA256SUMS
       - name: Release anlegen
         env:

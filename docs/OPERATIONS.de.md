@@ -18,8 +18,15 @@ Voraussetzungen: Docker mit Compose v2, ein Linux-Server (x86-64).
 
 ### Schnellstart
 
+Voraussetzung: [cosign](#cosign-installieren). Erst das Skript samt Prüfsummen laden und deren Signatur prüfen, dann ausführen:
+
 ```bash
-curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/install.sh | bash
+B=https://github.com/ccbusse/bastion/releases/latest/download
+curl -fsSLO "$B/install.sh" -O "$B/SHA256SUMS" -O "$B/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json SHA256SUMS \
+  --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  && grep -E ' [ *]install.sh$' SHA256SUMS | sha256sum -c - && bash install.sh
 ```
 
 Das Skript legt den Ordner `bastion/` an und lädt `compose.yml` und `.env.example` der aktuellen Version. Es fragt nach Domain und Ports, erzeugt alle Geheimnisse in `.env` und auf Wunsch den Schlüssel für das [Datenbank-Backup](#datenbank-backup). Dann startet es Bastion und zeigt die Adresse der Ersteinrichtung mit dem Initialpasswort.
@@ -27,13 +34,23 @@ Das Skript legt den Ordner `bastion/` an und lädt `compose.yml` und `.env.examp
 * Bestimmte Version statt der neuesten: `…/releases/download/v2.4.1/install.sh`
 * Ohne Rückfragen, z. B. für Automatisierung: `BASTION_DOMAIN=vault.firma.de BASTION_BACKUP_KEY=ja bash install.sh` (alle Einstellungen stehen am Anfang des Skripts)
 
-Wer das Skript vorher lesen möchte, lädt es zuerst und prüft es gegen `SHA256SUMS` aus demselben Release:
+Kürzer, aber ohne Prüfung des Skripts selbst (es vertraut der Verbindung zu GitHub; die geladenen Dateien und Images prüft es trotzdem): `curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/install.sh | bash`.
+
+### cosign installieren
+
+`install.sh` und `update.sh` verlangen [cosign](https://docs.sigstore.dev/), um die Signaturen zu prüfen. Einmalig auf dem Server (Debian/Ubuntu, x86-64; bei ARM `arm64` statt `amd64`):
 
 ```bash
-curl -fsSLO https://github.com/ccbusse/bastion/releases/latest/download/install.sh
-curl -fsSLO https://github.com/ccbusse/bastion/releases/latest/download/SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS && less install.sh && bash install.sh
+V=v3.1.6   # aktuelle Version: https://github.com/sigstore/cosign/releases
+curl -fsSLO "https://github.com/sigstore/cosign/releases/download/$V/cosign-linux-amd64"
+curl -fsSLO "https://github.com/sigstore/cosign/releases/download/$V/cosign_checksums.txt"
+grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum -c - \
+  && sudo install -m 0755 cosign-linux-amd64 /usr/local/bin/cosign \
+  && rm cosign-linux-amd64 cosign_checksums.txt
+cosign version
 ```
+
+Alternativ das Paket `cosign_<Version>_amd64.deb` aus demselben Release mit `sudo apt install ./cosign_*.deb`. Wer bewusst ohne cosign installiert, setzt `BASTION_ALLOW_UNSIGNED=ja`; dann prüfen die Skripte nur Prüfsummen und Digests, die aus derselben Quelle wie die Dateien stammen.
 
 ### Von Hand
 
@@ -79,14 +96,15 @@ Dann `PUBLIC_URL/setup` öffnen, als Benutzer `admin` mit dem Initialpasswort an
 
 * Die `compose.yml` eines Releases legt alle Images **per Digest** fest (`…/bastion:2.13.0@sha256:…`). Docker startet damit genau das Image, das der Release-Workflow gebaut, geprüft und signiert hat, auch wenn jemand das Versions-Tag in der Registry später umhängt.
 * `compose.yml` und `env.example` müssen zur Prüfsummenliste `SHA256SUMS` des Releases passen, sonst brechen die Skripte ab.
-* Mit installiertem [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) prüfen sie zusätzlich die Signatur von `SHA256SUMS` (`SHA256SUMS.sigstore.json`) und aller Images: Beide müssen vom Release-Workflow dieses Repositorys stammen. Ohne cosign weisen die Skripte darauf hin; mit `BASTION_REQUIRE_SIGNATURE=ja` brechen sie dann ab. Empfehlung für den Produktivbetrieb: cosign installieren.
+* Mit [cosign](#cosign-installieren) prüfen sie die Signatur von `SHA256SUMS` (`SHA256SUMS.sigstore.json`) und aller Images: Beide müssen vom Release-Workflow dieses Repositorys stammen. Ohne cosign brechen die Skripte ab (Ausnahme bewusst mit `BASTION_ALLOW_UNSIGNED=ja`).
+* Das Skript selbst prüft der Schnellstart vor dem Ausführen (siehe oben); ein über `curl … | bash` geladenes Skript läuft dagegen, bevor es geprüft werden kann.
 
 Von Hand, z. B. für eine eigene Installation (Version und Digests stehen im Release unter *Images*):
 
 ```bash
 for ref in $(grep -oE 'ghcr\.io/[a-z0-9./-]+:[0-9.]+@sha256:[0-9a-f]{64}' compose.yml | sort -u); do
   cosign verify "$ref" \
-    --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]|heads/master)' \
+    --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "$ref: Signatur ok"
 done
 ```
@@ -120,7 +138,12 @@ Bastion folgt [Semantic Versioning](https://semver.org/lang/de/): Patch-Versione
 3. Im Ordner der Installation `update.sh` des neuen Releases ausführen:
 
    ```bash
-   curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/update.sh | bash
+   B=https://github.com/ccbusse/bastion/releases/latest/download
+   curl -fsSLO "$B/update.sh" -O "$B/SHA256SUMS" -O "$B/SHA256SUMS.sigstore.json"
+   cosign verify-blob --bundle SHA256SUMS.sigstore.json SHA256SUMS \
+     --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
+     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+     && grep -E ' [ *]update.sh$' SHA256SUMS | sha256sum -c - && bash update.sh
    ```
 
    Das Skript lädt `compose.yml` und `env.example` des Releases und prüft sie (Abschnitt [Herkunft prüfen](#herkunft-prüfen)), erstellt ein Datenbank-Backup, sichert die bisherige `compose.yml` als `compose.yml.bak-<Zeitpunkt>`, übernimmt ein eigenes Caddyfile und startet die neuen Images. Die eigene `.env` bleibt; neue Einstellungen aus `.env.example` zeigt es an. Für eine bestimmte Version statt der neuesten: `…/releases/download/v2.13.0/update.sh`.
