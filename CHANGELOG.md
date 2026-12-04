@@ -18,12 +18,14 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ### Sicherheit
 Umsetzung der Sicherheitsanalyse vom 2026-12-04 (Übersicht in docs/SECURITY.md, Abschnitt 9):
+- F-03: Neu laden (F5) sperrt den Tresor wieder. Die mit 2.8.0 eingeführte verschlüsselte Ablage der entsperrten Schlüssel im Tab ist samt Server-Endpunkt entfernt; die Schlüssel liegen wieder nur im Arbeitsspeicher der geöffneten Seite.
 - F-04: Die Browser-Erweiterung füllt nur noch aus, wenn die Seite genau die im Eintrag gespeicherte Herkunft hat: Protokoll, Host und Port. `www.example.de` und `example.de` gelten nicht mehr als gleich, ein anderer Port ebenfalls nicht. Unmittelbar vor dem Ausfüllen wird die Seite in ihr selbst noch einmal mit dem Eintrag verglichen.
 - F-05: Der Suchbegriff der Tresorsuche steht nicht mehr in der Adresse (bisher `?q=`), sondern nur im Arbeitsspeicher der Seite. So landet er nicht in Browserverlauf, Screenshots oder Zugriffslogs. Er bleibt beim Wechsel zwischen Ordnern erhalten, nicht aber beim Neuladen.
 - F-07: `install.sh` schlägt nicht mehr vor, allen privaten Netzen als Proxy zu vertrauen (`private_ranges`), sondern verlangt die Adresse des Proxys und warnt bei großen Netzen. Caddy warnt beim Start, wenn `private_ranges` gesetzt ist.
 - F-08: `/api/health` nennt keine Version mehr, `/api/auth/status` nur noch die Hauptversion. Die genaue Version sehen angemeldete System-Admins in den Systemeinstellungen.
 
 ### Hinweise zum Update
+- Neu laden (F5) verlangt wieder das Masterpasswort, wie vor 2.8.0.
 - Browser-Erweiterung: Einträge, deren URL sich nur durch `www.` oder den Port von der Anmeldeseite unterscheidet, werden nicht mehr vorgeschlagen. Dann die URL im Eintrag genau so eintragen, wie sie im Browser steht (z. B. `https://www.example.de`).
 - Ältere Browser-Erweiterungen kennen den GPG-Schlüssel nicht; der Server liefert ihnen solche Einträge deshalb nicht aus, alles andere funktioniert wie bisher. GPG-Schlüssel erscheinen in der Erweiterung, sobald die neue Version aus dem Chrome Web Store bzw. von Firefox Add-ons installiert ist.
 

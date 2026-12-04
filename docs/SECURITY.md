@@ -196,7 +196,7 @@ Statische Prüfung des Codes von 2.12.0 (Bericht: Bastion-Sicherheitsanalyse.pdf
 |---|---|---|
 | F-01 | Installation und Update erzwingen weder Image-Digests noch Signatur- bzw. Prüfsummenprüfung | offen |
 | F-02 | Datenänderung und Audit-Eintrag laufen in getrennten Transaktionen | offen |
-| F-03 | Entsperrte Schlüssel überleben ein Neuladen (verschlüsselt in sessionStorage) | offen |
+| F-03 | Entsperrte Schlüssel überleben ein Neuladen (verschlüsselt in sessionStorage) | umgesetzt in 2.13.0: Funktion entfernt (Endpunkt `/auth/session/reload-key` und Ablage im Browser); Neuladen sperrt wieder, Reste aus älteren Tabs werden beim Start verworfen |
 | F-04 | Ausfüllen der Erweiterung vergleicht nur den Hostnamen, nicht die vollständige Herkunft | umgesetzt in 2.13.0 (mit der neuen Erweiterung): Vergleich der vollständigen Herkunft (Protokoll, Host, Port), `www.` nicht mehr gleichgesetzt, erneute Prüfung gegen die Herkunft des Eintrags im Frame |
 | F-05 | Suchbegriff der Tresorsuche steht in der Adresse (`?q=`) | umgesetzt in 2.13.0: Der Suchbegriff liegt nur im Arbeitsspeicher der Seite und wird beim Verlassen der Tresorseite verworfen; `?q=` aus alten Links wird aus der Adresse entfernt |
 | F-06 | Erweiterung ist nicht vollständig lesend; Tenant-Wechsel gilt für alle Sitzungen des Kontos | offen |
