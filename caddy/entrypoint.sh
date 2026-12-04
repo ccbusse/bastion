@@ -7,7 +7,7 @@
 #  - TLS_MODE (optional): "auto" (Standard: Let's Encrypt, für localhost die lokale CA) oder "internal" (immer die lokale
 #    Caddy-CA, z. B. hinter einem Proxy wie HAProxy auf pfSense oder bei nur intern auflösbarer Domain).
 #  - TRUSTED_PROXIES (optional): IP-Adressen/Netze (CIDR) vorgeschalteter Proxys, durch Leerzeichen oder Komma getrennt,
-#    oder "private_ranges". Nur von dort übernimmt Caddy die Client-IP aus X-Forwarded-For.
+#    oder "private_ranges" (wird noch akzeptiert, aber mit Warnung). Nur von dort übernimmt Caddy die Client-IP aus X-Forwarded-For.
 # Jedes Import-Verzeichnis bekommt immer eine Datei (sonst warnt Caddy bei jedem Start über einen leeren Import).
 set -eu
 
@@ -38,7 +38,7 @@ proxies=$(printf '%s' "${TRUSTED_PROXIES:-}" | tr ',' ' ')
 if [ -n "$(printf '%s' "$proxies" | tr -d ' ')" ]; then
   for p in $proxies; do
     case "$p" in
-      private_ranges) ;;
+      private_ranges) echo "WARNUNG: TRUSTED_PROXIES=private_ranges vertraut allen privaten Netzen; jeder Rechner dort kann eine beliebige Client-IP vorgeben. Besser die konkrete Adresse des Proxys eintragen." >&2 ;;
       *[!0-9A-Fa-f.:/]* | */*/*) fail "TRUSTED_PROXIES enthält keine IP-Adresse bzw. kein Netz (CIDR): $p" ;;
       *[.:]*) ;;
       *) fail "TRUSTED_PROXIES enthält keine IP-Adresse bzw. kein Netz (CIDR): $p" ;;

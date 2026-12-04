@@ -12,7 +12,7 @@
 #   HTTP_PORT, HTTPS_PORT  Ports des Reverse-Proxys (Standard: 80, 443)
 #   ACME_EMAIL           Kontaktadresse für Let's Encrypt (nur bei echter Domain gefragt; leer = ohne)
 #   BASTION_PROXY        ja|nein: Davor steht ein Proxy, der HTTPS annimmt, z. B. HAProxy auf pfSense (Standard: nein)
-#   TRUSTED_PROXIES      Adresse(n)/Netz(e) dieses Proxys (Standard: private_ranges = alle privaten Netze)
+#   TRUSTED_PROXIES      IP-Adresse(n) dieses Proxys (Pflicht, wenn BASTION_PROXY=ja; private_ranges wird abgelehnt)
 #   BASTION_BACKUP_KEY   ja|nein: Schlüssel für das Datenbank-Backup jetzt erzeugen (Standard: ja)
 #   BASTION_BASE_URL     Quelle für compose.yml und .env.example (Standard: dieses Release auf GitHub)
 #   BASTION_REGISTRY, BASTION_VERSION  andere Image-Quelle bzw. -Version (werden in .env übernommen)
@@ -90,11 +90,20 @@ ask BASTION_PROXY "Steht ein Proxy davor, der HTTPS annimmt (z. B. HAProxy auf p
 PROXY=
 if [[ $(printf %s "$BASTION_PROXY" | tr "[:upper:]" "[:lower:]") =~ ^(j|ja|y|yes)$ ]]; then
   PROXY=1
-  ask TRUSTED_PROXIES "IP-Adresse oder Netz des Proxys (z. B. 10.8.10.1 oder 10.8.10.0/24)" private_ranges
+  # Bewusst ohne Vorbelegung: Nur der Proxy selbst darf die Client-IP (X-Forwarded-For) vorgeben. Wer anderen Adressen
+  # vertraut, lässt jeden Rechner dort eine beliebige IP behaupten (Sperren nach Fehlversuchen umgehen, falsche IP im Audit-Log).
+  ask TRUSTED_PROXIES "IP-Adresse des Proxys (z. B. 10.8.10.1; bei mehreren durch Leerzeichen getrennt)" ""
   TRUSTED_PROXIES=${TRUSTED_PROXIES//,/ }
-  [ -n "${TRUSTED_PROXIES// /}" ] || fail "Keine Adresse des Proxys angegeben."
+  [ -n "${TRUSTED_PROXIES// /}" ] || fail "Keine Adresse des Proxys angegeben (TRUSTED_PROXIES)."
   for p in $TRUSTED_PROXIES; do
-    [[ $p == private_ranges || ( $p =~ ^[0-9A-Fa-f.:]+(/[0-9]{1,3})?$ && $p =~ [.:] ) ]] || fail "Keine IP-Adresse bzw. kein Netz: $p"
+    [ "$p" != private_ranges ] || fail "private_ranges würde allen privaten Netzen vertrauen. Bitte die konkrete IP-Adresse des Proxys angeben (bei pfSense die Adresse der Schnittstelle zum Server, nicht die CARP-VIP)."
+    [[ $p =~ ^[0-9A-Fa-f.:]+(/[0-9]{1,3})?$ && $p =~ [.:] ]] || fail "Keine IP-Adresse bzw. kein Netz: $p"
+    if [[ $p == */* ]]; then
+      prefix=${p##*/}
+      if { [[ $p == *:* ]] && [ "$prefix" -lt 64 ]; } || { [[ $p != *:* ]] && [ "$prefix" -lt 24 ]; }; then
+        info "Achtung: $p ist ein großes Netz. Jeder Rechner darin kann eine beliebige Client-IP vorgeben; besser nur die Adresse des Proxys."
+      fi
+    fi
   done
 fi
 ACME_EMAIL=${ACME_EMAIL:-}
@@ -177,6 +186,7 @@ if [ -n "$PROXY" ]; then
   info " • Proxy davor: Das Backend dort per HTTPS ansprechen (${SERVER_IP:-<IP dieses Servers>}, Port $HTTPS_PORT, verschlüsselt)."
   info "   pfSense/HAProxy: Backend → Encrypt(SSL) = yes, SSL checks = no. Unverschlüsselt ergibt das eine Weiterleitungsschleife."
   info "   Bastion nutzt ein Zertifikat seiner lokalen CA; das Zertifikat für die Browser stellt der Proxy bereit."
+  info "   Firewall: Port $HTTPS_PORT dieses Servers nur vom Proxy ($TRUSTED_PROXIES) erreichbar machen, nicht direkt aus dem Netz."
 elif [ "$BASTION_DOMAIN" = "localhost" ]; then
   info " • Für localhost erzeugt Bastion ein selbstsigniertes Zertifikat: die Browserwarnung einmal bestätigen."
 else

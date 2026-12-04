@@ -200,7 +200,7 @@ Statische Prüfung des Codes von 2.12.0 (Bericht: Bastion-Sicherheitsanalyse.pdf
 | F-04 | Ausfüllen der Erweiterung vergleicht nur den Hostnamen, nicht die vollständige Herkunft | offen |
 | F-05 | Suchbegriff der Tresorsuche steht in der Adresse (`?q=`) | offen |
 | F-06 | Erweiterung ist nicht vollständig lesend; Tenant-Wechsel gilt für alle Sitzungen des Kontos | offen |
-| F-07 | `install.sh` schlägt `private_ranges` als vertrauenswürdige Proxys vor | offen |
+| F-07 | `install.sh` schlägt `private_ranges` als vertrauenswürdige Proxys vor | umgesetzt in 2.13.0: keine Vorbelegung mehr, `private_ranges` wird im Installer abgelehnt, Warnung bei großen Netzen und beim Start von Caddy; Betriebsanleitung empfiehlt die Firewall-Regel |
 | F-08 | `/api/health` und `/api/auth/status` nennen die genaue Version | umgesetzt in 2.13.0: `/api/health` meldet nur noch `ok`, `/api/auth/status` nur die Hauptversion (ältere Erweiterungen brauchen den Wert); die genaue Version sehen angemeldete System-Admins |
 
 **Bewusste Entscheidungen (keine offenen Punkte):** Zwei-Faktor-Anmeldung bleibt freiwillig, auch für Administratoren. Der Notfallschlüssel bleibt ein Generalschlüssel: Wer Schlüsselblatt und Passphrase hält, kann alle freigegebenen Tresore lesen, einschließlich persönlicher.

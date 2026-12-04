@@ -18,6 +18,7 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ### Sicherheit
 Umsetzung der Sicherheitsanalyse vom 2026-12-04 (Übersicht in docs/SECURITY.md, Abschnitt 9):
+- F-07: `install.sh` schlägt nicht mehr vor, allen privaten Netzen als Proxy zu vertrauen (`private_ranges`), sondern verlangt die Adresse des Proxys und warnt bei großen Netzen. Caddy warnt beim Start, wenn `private_ranges` gesetzt ist.
 - F-08: `/api/health` nennt keine Version mehr, `/api/auth/status` nur noch die Hauptversion. Die genaue Version sehen angemeldete System-Admins in den Systemeinstellungen.
 
 ### Hinweise zum Update
