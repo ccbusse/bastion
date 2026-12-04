@@ -1,5 +1,5 @@
 import { FolderLock, Plus, RefreshCw, Search, ShieldOff } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router';
 import { Highlight } from '../../components/Highlight';
@@ -7,7 +7,7 @@ import { Alert, Button, cx, EmptyState, IconButton, Input, Select, Spinner } fro
 import { ITEM_TYPES, itemSubtitle } from '../../lib/items';
 import { folderWithDescendants, searchableFields, textMatches } from '../../lib/search';
 import type { DecryptedItem, ItemType } from '../../lib/types';
-import { useVaultSearch } from '../../state/search';
+import { setVaultQuery, useVaultQuery, useVaultSearch } from '../../state/search';
 import { useSession } from '../../state/session';
 import { useRefreshVault, useStructure, useVaultItems } from '../../state/vault';
 import { ItemDetail } from './ItemDetail';
@@ -23,17 +23,28 @@ export function VaultPage() {
   const structure = useStructure();
   const refresh = useRefreshVault();
   const writable = useWritableTargets();
-  // Suchbegriff in der Adresse (?q=…), damit die Seitenleiste dieselben Treffer markiert
-  const query = params.get('q') ?? '';
+  // Suchbegriff nur im Arbeitsspeicher (nicht in der Adresse); die Seitenleiste liest denselben Wert
+  const query = useVaultQuery();
   const search = useVaultSearch();
   const setQuery = (v: string) => {
-    const next = new URLSearchParams(params);
-    if (v) next.set('q', v);
-    else next.delete('q');
     // Eine neue Suche sucht immer überall; eingegrenzt wird sie danach per Klick auf einen Ordner
-    if (v && !query) next.delete('f');
-    setParams(next, { replace: true });
+    if (v && !query && params.has('f')) {
+      const next = new URLSearchParams(params);
+      next.delete('f');
+      setParams(next, { replace: true });
+    }
+    setVaultQuery(v);
   };
+  // Beim Verlassen der Tresorseite die Suche vergessen; ein Suchbegriff aus einem alten Link (?q=) wird aus der Adresse entfernt
+  useEffect(() => {
+    if (params.has('q')) {
+      const next = new URLSearchParams(params);
+      next.delete('q');
+      setParams(next, { replace: true });
+    }
+    return () => setVaultQuery('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [typeFilter, setTypeFilter] = useState<ItemType | ''>('');
   const [editor, setEditor] = useState<{ item?: DecryptedItem } | null>(null);
   const [refreshing, setRefreshing] = useState(false);

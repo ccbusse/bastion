@@ -82,7 +82,7 @@ function useSearchToggles(q: string) {
 }
 
 /** Aufklappbarer Ordnerbaum einer Abteilung. Unterordner sind eingeklappt, außer auf dem Weg zum aktuellen Ordner oder zu einem Suchtreffer. */
-function FolderNav({ folders, current, search, qs }: { folders: FolderInfo[]; current: string | null; search: VaultSearch; qs: string }) {
+function FolderNav({ folders, current, search }: { folders: FolderInfo[]; current: string | null; search: VaultSearch }) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [searchOpen, setSearchOpen] = useSearchToggles(search.q);
   const ic = 'h-4 w-4';
@@ -133,7 +133,7 @@ function FolderNav({ folders, current, search, qs }: { folders: FolderInfo[]; cu
             )}
             {canView ? (
               <NavLink
-                to={`/vault?f=${f.id}${qs}`}
+                to={`/vault?f=${f.id}`}
                 onClick={() => withChildren.has(f.id) && setFolderOpen(f.id, !(current === f.id && isOpen(f.id)))}
                 className={cx(
                   'flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm transition-colors',
@@ -299,16 +299,14 @@ function VaultNav() {
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const search = useVaultSearch();
   const [searchOpen, setSearchOpen] = useSearchToggles(search.q);
-  // Links behalten den Suchbegriff: ein Klick grenzt die laufende Suche auf diesen Bereich ein
-  const rawQuery = search.q ? (params.get('q') ?? '') : '';
-  const qs = rawQuery ? `&q=${encodeURIComponent(rawQuery)}` : '';
+  // Die Suche liegt im Arbeitsspeicher und bleibt beim Ordnerwechsel erhalten: ein Klick grenzt sie auf diesen Bereich ein
   const ic = 'h-4 w-4';
   return (
     <Section title={t('nav.vault')} first tour="nav-vault">
-      <NavItem to={rawQuery ? `/vault?q=${encodeURIComponent(rawQuery)}` : '/vault'} icon={<Layers className={ic} />} active={current === 'all'}>
+      <NavItem to="/vault" icon={<Layers className={ic} />} active={current === 'all'}>
         {t('nav.allItems')}
       </NavItem>
-      <NavItem to={`/vault?f=personal${qs}`} icon={<User className={ic} />} active={current === 'personal'}>
+      <NavItem to="/vault?f=personal" icon={<User className={ic} />} active={current === 'personal'}>
         {t('nav.personal')}
       </NavItem>
       <NavItem to="/trash" icon={<Trash2 className={ic} />}>
@@ -341,7 +339,7 @@ function VaultNav() {
                   </button>
                   {expanded && (
                     <div className="pb-1 pl-3">
-                      {d.folders.length ? <FolderNav folders={d.folders} current={current} search={search} qs={qs} /> : <p className="px-2 py-1 text-xs text-brand-400">{t('structure.noFolders')}</p>}
+                      {d.folders.length ? <FolderNav folders={d.folders} current={current} search={search} /> : <p className="px-2 py-1 text-xs text-brand-400">{t('structure.noFolders')}</p>}
                     </div>
                   )}
                 </div>

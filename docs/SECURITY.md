@@ -198,7 +198,7 @@ Statische Prüfung des Codes von 2.12.0 (Bericht: Bastion-Sicherheitsanalyse.pdf
 | F-02 | Datenänderung und Audit-Eintrag laufen in getrennten Transaktionen | offen |
 | F-03 | Entsperrte Schlüssel überleben ein Neuladen (verschlüsselt in sessionStorage) | offen |
 | F-04 | Ausfüllen der Erweiterung vergleicht nur den Hostnamen, nicht die vollständige Herkunft | offen |
-| F-05 | Suchbegriff der Tresorsuche steht in der Adresse (`?q=`) | offen |
+| F-05 | Suchbegriff der Tresorsuche steht in der Adresse (`?q=`) | umgesetzt in 2.13.0: Der Suchbegriff liegt nur im Arbeitsspeicher der Seite und wird beim Verlassen der Tresorseite verworfen; `?q=` aus alten Links wird aus der Adresse entfernt |
 | F-06 | Erweiterung ist nicht vollständig lesend; Tenant-Wechsel gilt für alle Sitzungen des Kontos | offen |
 | F-07 | `install.sh` schlägt `private_ranges` als vertrauenswürdige Proxys vor | umgesetzt in 2.13.0: keine Vorbelegung mehr, `private_ranges` wird im Installer abgelehnt, Warnung bei großen Netzen und beim Start von Caddy; Betriebsanleitung empfiehlt die Firewall-Regel |
 | F-08 | `/api/health` und `/api/auth/status` nennen die genaue Version | umgesetzt in 2.13.0: `/api/health` meldet nur noch `ok`, `/api/auth/status` nur die Hauptversion (ältere Erweiterungen brauchen den Wert); die genaue Version sehen angemeldete System-Admins |
