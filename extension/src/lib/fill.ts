@@ -1,11 +1,11 @@
-import { isFillableUrl } from './match';
+import { isFillableUrl, originFromUrl } from './match';
 
 export type FillResult = 'filled' | 'no-form' | 'origin-changed' | 'insecure';
 
 /**
  * Wird über chrome.scripting einmalig in den obersten Frame der aktiven Seite eingeschleust (activeTab),
- * es gibt kein dauerhaftes Content-Script. Füllt nur sichtbare Felder und nur, wenn die Seite sich seit
- * der Prüfung nicht geändert hat.
+ * es gibt kein dauerhaftes Content-Script. Füllt nur sichtbare Felder und nur, wenn die Seite genau die Herkunft
+ * hat, die im Eintrag gespeichert ist (Protokoll, Host, Port; geprüft im Frame selbst, unmittelbar vor dem Ausfüllen).
  */
 function fillInPage(expectedOrigin: string, username: string, password: string): FillResult {
   if (location.origin !== expectedOrigin) return 'origin-changed';
@@ -41,10 +41,14 @@ function fillInPage(expectedOrigin: string, username: string, password: string):
   return 'filled';
 }
 
-/** Füllt die aktive Seite aus; die Seiten-URL wird vorher und im Frame erneut geprüft. */
-export async function fillTab(tab: chrome.tabs.Tab, username: string, password: string): Promise<FillResult> {
+/**
+ * Füllt die aktive Seite aus. Erwartet wird die im Eintrag gespeicherte Herkunft (itemUrl), nicht die der Seite:
+ * Sie wird hier mit der Seite verglichen und im Frame unmittelbar vor dem Ausfüllen erneut.
+ */
+export async function fillTab(tab: chrome.tabs.Tab, itemUrl: string | undefined, username: string, password: string): Promise<FillResult> {
   if (!tab.id || !tab.url || !isFillableUrl(tab.url)) return 'insecure';
-  const origin = new URL(tab.url).origin;
-  const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: false }, func: fillInPage, args: [origin, username, password] });
+  const expected = originFromUrl(itemUrl);
+  if (!expected || expected !== originFromUrl(tab.url)) return 'origin-changed';
+  const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: false }, func: fillInPage, args: [expected, username, password] });
   return (res?.result as FillResult | undefined) ?? 'no-form';
 }

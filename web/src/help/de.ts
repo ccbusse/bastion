@@ -51,7 +51,7 @@ export const articlesDe: Article[] = [
       { h: 'Sperren und Sitzungen' },
       { list: [
         'Bastion sperrt den Tresor nach einiger Zeit ohne Aktivität automatisch und entfernt die Schlüssel aus dem Speicher. Sofort sperren können Sie über das Schloss-Symbol unten in der Seitenleiste.',
-        'Neu laden (F5) lässt den Tresor entsperrt. Ein neuer Tab, das Schließen des Tabs und das Abmelden verlangen das Masterpasswort erneut.',
+        'Neu laden (F5), ein neuer Tab, das Schließen des Tabs und das Abmelden sperren den Tresor; danach ist das Masterpasswort erneut nötig. Die Schlüssel liegen nur im Arbeitsspeicher der geöffneten Seite.',
         'Unter [Mein Konto](/account) sehen Sie alle angemeldeten Browser und Browser-Erweiterungen. Unbekannte Sitzungen melden Sie dort ab und ändern dann Ihr Masterpasswort.',
         'Manche Aktionen sind sicherheitskritisch. Bastion fragt dann erneut nach dem Masterpasswort; die Bestätigung gilt fünf Minuten.',
       ] },

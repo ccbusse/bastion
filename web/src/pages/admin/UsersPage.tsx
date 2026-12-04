@@ -32,7 +32,7 @@ import {
   useScopeLabel,
 } from './shared';
 import { toast } from '../../components/Toast';
-import { accessGroups, levelOf, type ScopeRef } from '../../lib/access';
+import { accessGroups, levelOf, type AccessSource } from '../../lib/access';
 
 /** Auswahl von Rolle + Geltungsbereich. */
 export function ScopeRolePicker({
@@ -188,14 +188,17 @@ function AssignmentsModal({ user, onClose }: { user: UserRow; onClose: () => voi
     return r ? isAdminRole(r) : false;
   };
   const adminAssignments = current.assignments?.filter(isAdminAssignment) ?? [];
-  const accessAssignments = current.assignments?.filter((a) => !isAdminAssignment(a)) ?? [];
   const accessScopeLabel = (a: UserAssignment) => (a.scopeType === 'TENANT' ? t('scope.allDepartments') : scopeLabel(a.scopeType, a.departmentId, a.folderId));
   const structure = useAdminStructure();
+  // Wirksame Tresorrechte wie auf dem Server: aus allen Rollen mit Tresorrechten (auch älteren gemischten Rollen, die
+  // zusätzlich Verwaltungsrechte haben), und Tenant-Admins haben überall die höchste Stufe
+  const rolePerms = (a: UserAssignment) => roleById.get(a.roleId)?.permissions ?? [];
+  const isTenantAdmin = (current.assignments ?? []).some((a) => a.scopeType === 'TENANT' && rolePerms(a).includes('tenant.admin'));
   const groups = accessGroups(
-    accessAssignments.map((a) => ({ ...a, level: levelOf(roleById.get(a.roleId)?.permissions ?? []) })),
+    (current.assignments ?? []).map((a) => ({ ...a, level: levelOf(rolePerms(a)) })).filter((g) => g.level > 0),
     structure.data,
+    { tenantAdmin: isTenantAdmin },
   );
-  const isTenantAdmin = adminAssignments.some((a) => a.roleKey === 'tenant_admin');
 
   // Gewähren und Entziehen wirken sofort; eine angefangene, nicht gewährte Auswahl geht beim Schließen verloren
   const close = () => {
@@ -237,7 +240,9 @@ function AssignmentsModal({ user, onClose }: { user: UserRow; onClose: () => voi
   };
 
   const levelName = (level: number) => t(`builtinRole.${ACCESS_LEVEL_KEYS[level - 1]}`);
-  const sourceLabel = (scope: ScopeRef) => {
+  const sourceLabel = (source: AccessSource) => {
+    if (source.tenantAdmin) return t('access.source.tenantAdmin');
+    const scope = source.scope;
     if (scope.type === 'TENANT') return t('access.source.tenant');
     for (const d of structure.data?.departments ?? []) {
       if (scope.type === 'DEPARTMENT' && d.id === scope.id) return t('access.source.department', { name: d.name });
@@ -291,7 +296,7 @@ function AssignmentsModal({ user, onClose }: { user: UserRow; onClose: () => voi
                     <span className="flex items-center gap-1.5 text-xs text-slate-500">
                       {t('access.effective')}
                       <LevelBadge level={g.effective} />
-                      {g.inherited && <span>({t('access.inherited')})</span>}
+                      {g.inherited && <span>({g.source?.tenantAdmin ? t('access.byTenantAdmin') : t('access.inherited')})</span>}
                     </span>
                   </div>
                   <ul>
@@ -302,7 +307,7 @@ function AssignmentsModal({ user, onClose }: { user: UserRow; onClose: () => voi
                           {includedIn
                             ? t('access.includedIn', { level: levelName(includedIn) })
                             : coveredBy
-                              ? t('access.coveredBy', { level: levelName(coveredBy.level), source: sourceLabel(coveredBy.scope) })
+                              ? t('access.coveredBy', { level: levelName(coveredBy.level), source: sourceLabel(coveredBy) })
                               : t('access.direct')}
                         </span>
                         {/* Eigene Rechte entzieht nur jemand anderes (der Server lehnt es ebenfalls ab) */}

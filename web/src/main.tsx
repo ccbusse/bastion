@@ -9,6 +9,15 @@ import './index.css';
 import { initTheme } from './lib/theme';
 import { SessionProvider } from './state/session';
 
+// Bis 2.12 lagen entsperrte Schlüssel verschlüsselt im sessionStorage, damit ein Neuladen nicht sperrt (entfernt nach
+// Sicherheitsanalyse F-03). Reste aus Tabs, die vor dem Update geöffnet wurden, hier verwerfen.
+try {
+  sessionStorage.removeItem('bastion.unlocked');
+  sessionStorage.removeItem('bastion.activity');
+} catch {
+  // sessionStorage nicht verfügbar: dann liegt dort auch nichts
+}
+
 initTheme();
 
 const queryClient = new QueryClient({

@@ -2,7 +2,7 @@
   "name": "bastion-extension",
   "version": "2.12.0",
   "private": true,
-  "description": "Bastion browser extension (read-only vault access and autofill)",
+  "description": "Bastion browser extension (vault access without editing, and autofill)",
   "type": "module",
   "scripts": {
     "icons": "node scripts/icons.mjs",

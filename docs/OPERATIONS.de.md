@@ -18,8 +18,15 @@ Voraussetzungen: Docker mit Compose v2, ein Linux-Server (x86-64).
 
 ### Schnellstart
 
+Voraussetzung: [cosign](#cosign-installieren). Erst das Skript samt Prüfsummen laden und deren Signatur prüfen, dann ausführen:
+
 ```bash
-curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/install.sh | bash
+B=https://github.com/ccbusse/bastion/releases/latest/download
+curl -fsSLO "$B/install.sh" -O "$B/SHA256SUMS" -O "$B/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json SHA256SUMS \
+  --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  && grep -E ' [ *]install.sh$' SHA256SUMS | sha256sum -c - && bash install.sh
 ```
 
 Das Skript legt den Ordner `bastion/` an und lädt `compose.yml` und `.env.example` der aktuellen Version. Es fragt nach Domain und Ports, erzeugt alle Geheimnisse in `.env` und auf Wunsch den Schlüssel für das [Datenbank-Backup](#datenbank-backup). Dann startet es Bastion und zeigt die Adresse der Ersteinrichtung mit dem Initialpasswort.
@@ -27,13 +34,23 @@ Das Skript legt den Ordner `bastion/` an und lädt `compose.yml` und `.env.examp
 * Bestimmte Version statt der neuesten: `…/releases/download/v2.4.1/install.sh`
 * Ohne Rückfragen, z. B. für Automatisierung: `BASTION_DOMAIN=vault.firma.de BASTION_BACKUP_KEY=ja bash install.sh` (alle Einstellungen stehen am Anfang des Skripts)
 
-Wer das Skript vorher lesen möchte, lädt es zuerst und prüft es gegen `SHA256SUMS` aus demselben Release:
+Kürzer, aber ohne Prüfung des Skripts selbst (es vertraut der Verbindung zu GitHub; die geladenen Dateien und Images prüft es trotzdem): `curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/install.sh | bash`.
+
+### cosign installieren
+
+`install.sh` und `update.sh` verlangen [cosign](https://docs.sigstore.dev/), um die Signaturen zu prüfen. Einmalig auf dem Server (Debian/Ubuntu, x86-64; bei ARM `arm64` statt `amd64`):
 
 ```bash
-curl -fsSLO https://github.com/ccbusse/bastion/releases/latest/download/install.sh
-curl -fsSLO https://github.com/ccbusse/bastion/releases/latest/download/SHA256SUMS
-sha256sum --ignore-missing -c SHA256SUMS && less install.sh && bash install.sh
+V=v3.1.6   # aktuelle Version: https://github.com/sigstore/cosign/releases
+curl -fsSLO "https://github.com/sigstore/cosign/releases/download/$V/cosign-linux-amd64"
+curl -fsSLO "https://github.com/sigstore/cosign/releases/download/$V/cosign_checksums.txt"
+grep ' cosign-linux-amd64$' cosign_checksums.txt | sha256sum -c - \
+  && sudo install -m 0755 cosign-linux-amd64 /usr/local/bin/cosign \
+  && rm cosign-linux-amd64 cosign_checksums.txt
+cosign version
 ```
+
+Alternativ das Paket `cosign_<Version>_amd64.deb` aus demselben Release mit `sudo apt install ./cosign_*.deb`. Wer bewusst ohne cosign installiert, setzt `BASTION_ALLOW_UNSIGNED=ja`; dann prüfen die Skripte nur Prüfsummen und Digests, die aus derselben Quelle wie die Dateien stammen.
 
 ### Von Hand
 
@@ -73,15 +90,22 @@ docker compose logs bastion
 
 Dann `PUBLIC_URL/setup` öffnen, als Benutzer `admin` mit dem Initialpasswort anmelden und das eigene Masterpasswort vergeben.
 
-### Herkunft der Images prüfen
+### Herkunft prüfen
 
-Optional, aber empfohlen (benötigt [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)). Die Images sind vom Release-Workflow dieses Repositorys signiert; ein manipuliertes oder fremdes Image fällt hier auf.
+`install.sh` und `update.sh` prüfen automatisch, was sie laden:
+
+* Die `compose.yml` eines Releases legt alle Images **per Digest** fest (`…/bastion:2.13.0@sha256:…`). Docker startet damit genau das Image, das der Release-Workflow gebaut, geprüft und signiert hat, auch wenn jemand das Versions-Tag in der Registry später umhängt.
+* `compose.yml` und `env.example` müssen zur Prüfsummenliste `SHA256SUMS` des Releases passen, sonst brechen die Skripte ab.
+* Mit [cosign](#cosign-installieren) prüfen sie die Signatur von `SHA256SUMS` (`SHA256SUMS.sigstore.json`) und aller Images: Beide müssen vom Release-Workflow dieses Repositorys stammen. Ohne cosign brechen die Skripte ab (Ausnahme bewusst mit `BASTION_ALLOW_UNSIGNED=ja`).
+* Das Skript selbst prüft der Schnellstart vor dem Ausführen (siehe oben); ein über `curl … | bash` geladenes Skript läuft dagegen, bevor es geprüft werden kann.
+
+Von Hand, z. B. für eine eigene Installation (Version und Digests stehen im Release unter *Images*):
 
 ```bash
-for i in bastion bastion-caddy bastion-backup; do
-  cosign verify "ghcr.io/ccbusse/$i:2.4.1" \
-    --certificate-identity-regexp '^https://github.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/tags/v' \
-    --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "$i: Signatur ok"
+for ref in $(grep -oE 'ghcr\.io/[a-z0-9./-]+:[0-9.]+@sha256:[0-9a-f]{64}' compose.yml | sort -u); do
+  cosign verify "$ref" \
+    --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
+    --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "$ref: Signatur ok"
 done
 ```
 
@@ -94,7 +118,7 @@ done
 
 * `BASTION_DOMAIN=vault.firma.de` und `PUBLIC_URL=https://vault.firma.de`. Bei öffentlichem DNS und offenen Ports 80/443 holt Caddy automatisch ein Let's-Encrypt-Zertifikat. Optional `ACME_EMAIL=it@firma.de`: Let's Encrypt meldet sich dort, falls ein Zertifikat nicht erneuert werden kann.
 * Aufrufe über HTTP leitet Caddy auf `PUBLIC_URL` weiter (inklusive eines abweichenden HTTPS-Ports).
-* Hinter einem Proxy, der HTTPS annimmt (z. B. HAProxy auf pfSense, Nginx Proxy Manager), oder mit einer Domain nur im internen DNS: `TLS_MODE=internal` (Caddy verwendet ein Zertifikat seiner lokalen CA statt Let's Encrypt) und `TRUSTED_PROXIES` auf Adresse oder Netz des Proxys setzen (z. B. `10.8.10.1` oder `private_ranges`), damit Bastion die echte Client-IP sieht. `install.sh` fragt danach. Der Proxy muss Bastion per **HTTPS** auf Port 443 ansprechen (pfSense: Backend *Encrypt(SSL)* = yes, *SSL checks* = no); unverschlüsseltes HTTP auf Port 443 endet in einer Weiterleitungsschleife.
+* Hinter einem Proxy, der HTTPS annimmt (z. B. HAProxy auf pfSense, Nginx Proxy Manager), oder mit einer Domain nur im internen DNS: `TLS_MODE=internal` (Caddy verwendet ein Zertifikat seiner lokalen CA statt Let's Encrypt) und `TRUSTED_PROXIES` auf die IP-Adresse des Proxys setzen (z. B. `10.8.10.1`), damit Bastion die echte Client-IP sieht. `install.sh` fragt danach. Nicht `private_ranges` und möglichst kein ganzes Netz: Jeder Rechner darin könnte eine beliebige Client-IP vorgeben (Sperren nach Fehlversuchen umgehen, falsche IP im Audit-Log). Zusätzlich per Firewall dafür sorgen, dass Port 443 des Servers nur vom Proxy erreichbar ist. Der Proxy muss Bastion per **HTTPS** auf Port 443 ansprechen (pfSense: Backend *Encrypt(SSL)* = yes, *SSL checks* = no); unverschlüsseltes HTTP auf Port 443 endet in einer Weiterleitungsschleife.
 * Eigene Zertifikate: ein eigenes `Caddyfile` neben `compose.yml` legen (Vorlage im Installationspaket), dort `tls /pfad/cert.pem /pfad/key.pem` ergänzen, die Dateien einbinden und in `compose.yml` die Zeile `./Caddyfile:/etc/caddy/Caddyfile:ro` einkommentieren.
 * SMTP-Server global unter *System → E-Mail (SMTP)* eintragen (Host, Port, TLS/STARTTLS, Zugangsdaten, Absender) und per Testmail prüfen. Ohne SMTP zeigt Bastion den Einladungslink zum manuellen Weitergeben an.
 * Backups: das automatische Datenbank-Backup einrichten (Abschnitt [Datenbank-Backup](#datenbank-backup)) **und** `.env` (vor allem `APP_SECRET`) getrennt aufbewahren. Ohne `APP_SECRET` sind TOTP-Secrets und das SMTP-Passwort nicht mehr lesbar. Tresorinhalte sind davon unabhängig.
@@ -111,20 +135,25 @@ Bastion folgt [Semantic Versioning](https://semver.org/lang/de/): Patch-Versione
    docker compose exec backup bastion-backup now
    ```
 
-3. Neue Version eintragen und starten. Ändern sich Compose-Datei, Caddyfile oder `.env.example` (steht im Changelog), die Dateien aus dem neuen Installationspaket übernehmen und die eigene `.env` behalten.
-
-   ```ini
-   BASTION_VERSION=2.4.1
-   ```
+3. Im Ordner der Installation `update.sh` des neuen Releases ausführen:
 
    ```bash
-   docker compose pull && docker compose up -d
+   B=https://github.com/ccbusse/bastion/releases/latest/download
+   curl -fsSLO "$B/update.sh" -O "$B/SHA256SUMS" -O "$B/SHA256SUMS.sigstore.json"
+   cosign verify-blob --bundle SHA256SUMS.sigstore.json SHA256SUMS \
+     --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
+     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+     && grep -E ' [ *]update.sh$' SHA256SUMS | sha256sum -c - && bash update.sh
    ```
+
+   Das Skript lädt `compose.yml` und `env.example` des Releases und prüft sie (Abschnitt [Herkunft prüfen](#herkunft-prüfen)), erstellt ein Datenbank-Backup, sichert die bisherige `compose.yml` als `compose.yml.bak-<Zeitpunkt>`, übernimmt ein eigenes Caddyfile und startet die neuen Images. Die eigene `.env` bleibt; neue Einstellungen aus `.env.example` zeigt es an. Für eine bestimmte Version statt der neuesten: `…/releases/download/v2.13.0/update.sh`.
+
+   Die Images stehen per Digest in `compose.yml`; `BASTION_VERSION` in `.env` wird ab 2.13.0 nicht mehr verwendet. Wer bisher so aktualisiert hat, wechselt einmalig mit `update.sh`. Eigene Änderungen an `compose.yml` (außer dem Caddyfile) danach aus der gesicherten Datei nachziehen.
 
    Der Dienst `migrate` passt die Datenbank beim Start automatisch an.
 4. Kontrolle: `docker compose ps` (alle Dienste `healthy`), Version unten in der Seitenleiste.
 
-**Zurückrollen:** Datenbank-Migrationen laufen nur vorwärts. Eine ältere Version startet nicht zuverlässig auf einer Datenbank, die eine neuere Version angepasst hat. Deshalb immer zusammen zurück: `BASTION_VERSION` auf die alte Version setzen, `docker compose pull`, dann das Backup von Schritt 2 wiederherstellen (Abschnitt [Datenbank-Backup](#datenbank-backup), *Wiederherstellen*). Änderungen seit dem Update gehen dabei verloren.
+**Zurückrollen:** Datenbank-Migrationen laufen nur vorwärts. Eine ältere Version startet nicht zuverlässig auf einer Datenbank, die eine neuere Version angepasst hat. Deshalb immer zusammen zurück: die gesicherte `compose.yml.bak-<Zeitpunkt>` wieder als `compose.yml` einsetzen (bei Installationen vor 2.13.0: `BASTION_VERSION` auf die alte Version setzen), `docker compose pull`, dann das Backup von Schritt 2 wiederherstellen (Abschnitt [Datenbank-Backup](#datenbank-backup), *Wiederherstellen*). Änderungen seit dem Update gehen dabei verloren.
 
 Die Browser-Erweiterung aktualisiert sich über den Chrome Web Store bzw. Firefox Add-ons unabhängig vom Server. Ältere und neuere Erweiterungen funktionieren mit jedem Server derselben Hauptversion.
 
@@ -221,8 +250,8 @@ Unter `extension/` liegt die Erweiterung für Chromium-Browser (Chrome, Edge, Br
 Sicherheitsprinzipien:
 
 * **Zero-Knowledge:** dieselben Krypto-Module wie der Web-Client (`web/src/lib/crypto`); Masterpasswort und Schlüssel verlassen das Gerät nie.
-* **Eigene Sitzungsart:** Die Erweiterung meldet sich mit einem Bearer-Token an (keine Cookies). Solche Sitzungen dürfen nur ausdrücklich freigegebene, lesende Endpunkte aufrufen (`@AllowExtension()`), alles andere lehnt der Server mit `EXTENSION_NOT_ALLOWED` ab. Sie erscheinen unter *Mein Konto → Sitzungen* und lassen sich dort widerrufen.
-* **Minimale Rechte:** Host-Zugriff nur auf die eingetragene Tresor-Adresse, kein dauerhaftes Content-Script. Ausgefüllt wird nur auf Klick oder per `Strg+Umschalt+L` (über `activeTab`), nur im obersten Frame, nur bei exakt gleichem Host wie im Eintrag (ohne Subdomains) und nur über HTTPS.
+* **Eigene Sitzungsart:** Die Erweiterung meldet sich mit einem Bearer-Token an (keine Cookies). Solche Sitzungen dürfen nur ausdrücklich freigegebene Endpunkte aufrufen (`[AllowExtension]`), alles andere lehnt der Server mit `EXTENSION_NOT_ALLOWED` ab. Freigegeben sind das Anmelden, das Lesen von Einträgen, Struktur und Schlüsseln sowie genau zwei schreibende Aufrufe: das Protokollieren von Kopieren und Ausfüllen im Audit-Log und – nur für System-Admins – der Tenant-Wechsel, der nur für die Sitzung der Erweiterung gilt. Einträge, Ordner und Rechte kann die Erweiterung nicht ändern. Sie erscheinen unter *Mein Konto → Sitzungen* und lassen sich dort widerrufen.
+* **Minimale Rechte:** Host-Zugriff nur auf die eingetragene Tresor-Adresse, kein dauerhaftes Content-Script. Ausgefüllt wird nur auf Klick oder per `Strg+Umschalt+L` (über `activeTab`), nur im obersten Frame, nur bei exakt gleicher Herkunft wie im Eintrag (Protokoll, Host und Port; ohne Subdomains, `www.` zählt als eigene Adresse) und nur über HTTPS. Die Herkunft wird unmittelbar vor dem Ausfüllen in der Seite erneut geprüft.
 * **Speicher:** Token und entschlüsselte Schlüssel liegen ausschließlich in `chrome.storage.session` (Arbeitsspeicher, für Content-Scripts gesperrt). Sperre nach Inaktivität (Zeit aus den Systemeinstellungen), beim Sperren des Rechners und beim Browser-Neustart. Kopierte Werte werden nach 30 Sekunden aus der Zwischenablage gelöscht.
 
 Lokal bauen:

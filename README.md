@@ -19,10 +19,15 @@ Every item is encrypted in your browser. The server never sees passwords or mast
 
 ## Installation
 
-You need a Linux server with Docker and Compose v2.
+You need a Linux server with Docker, Compose v2 and [cosign](docs/OPERATIONS.md#installing-cosign) (verifies the signatures).
 
 ```bash
-curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/install.sh | bash
+B=https://github.com/ccbusse/bastion/releases/latest/download
+curl -fsSLO "$B/install.sh" -O "$B/SHA256SUMS" -O "$B/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json SHA256SUMS \
+  --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  && grep -E ' [ *]install.sh$' SHA256SUMS | sha256sum -c - && bash install.sh
 ```
 
 The script downloads the current release, asks for your domain, generates all secrets and starts Bastion. Then open the setup address it shows and choose your master password.
@@ -31,13 +36,18 @@ Manual installation, image signatures, running behind a reverse proxy, updates a
 
 ## Updating
 
-Read the [changelog](CHANGELOG.md) first, then:
+Read the [changelog](CHANGELOG.md) first, then in the installation folder:
 
 ```bash
-docker compose exec backup bastion-backup now   # backup first
-# set BASTION_VERSION in .env to the new version
-docker compose pull && docker compose up -d
+B=https://github.com/ccbusse/bastion/releases/latest/download
+curl -fsSLO "$B/update.sh" -O "$B/SHA256SUMS" -O "$B/SHA256SUMS.sigstore.json"
+cosign verify-blob --bundle SHA256SUMS.sigstore.json SHA256SUMS \
+  --certificate-identity-regexp '^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  && grep -E ' [ *]update.sh$' SHA256SUMS | sha256sum -c - && bash update.sh
 ```
+
+The script verifies the release files (checksums, and with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) installed also the signatures), creates a backup and starts the new version. The images are pinned by digest.
 
 ## More
 

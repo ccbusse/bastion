@@ -28,6 +28,8 @@ export interface ScopeRef {
 export interface AccessSource {
   level: number;
   scope: ScopeRef;
+  /** Stufe aus der Rolle Tenant-Administrator (gilt überall, auch in Ordnern ohne Vererbung) */
+  tenantAdmin?: boolean;
 }
 
 export interface AccessRow<G extends AccessGrant> {
@@ -45,6 +47,8 @@ export interface AccessGroup<G extends AccessGrant> {
   effective: number;
   /** Die wirksame Stufe kommt aus einem übergeordneten Bereich */
   inherited: boolean;
+  /** Herkunft der wirksamen Stufe, wenn sie nicht aus diesem Bereich stammt */
+  source?: AccessSource;
   rows: AccessRow<G>[];
 }
 
@@ -56,7 +60,7 @@ const best = (sources: AccessSource[]) => sources.reduce<AccessSource | null>((b
  * ein Ordner ohne Vererbung zählt nur eigene Vergaben, ein unbekannter Elternordner vererbt nichts.
  * Reihenfolge: Alle Abteilungen, dann je Abteilung erst sie selbst, dann ihre Ordner (wie in der Struktur).
  */
-export function accessGroups<G extends AccessGrant>(grants: G[], structure: StructureInfo | undefined): AccessGroup<G>[] {
+export function accessGroups<G extends AccessGrant>(grants: G[], structure: StructureInfo | undefined, opts: { tenantAdmin?: boolean } = {}): AccessGroup<G>[] {
   const keyOf = (g: AccessGrant) => (g.scopeType === 'TENANT' ? 'TENANT' : g.scopeType === 'DEPARTMENT' ? `DEPARTMENT:${g.departmentId}` : `FOLDER:${g.folderId}`);
   const byKey = new Map<string, G[]>();
   for (const g of grants) byKey.set(keyOf(g), [...(byKey.get(keyOf(g)) ?? []), g]);
@@ -66,6 +70,8 @@ export function accessGroups<G extends AccessGrant>(grants: G[], structure: Stru
   for (const d of structure?.departments ?? []) for (const f of d.folders) folders.set(f.id, { parentId: f.parentId, inherit: f.inheritPermissions, departmentId: d.id });
 
   const tenantScope: ScopeRef = { type: 'TENANT', id: null };
+  // Tenant-Admins haben auf dem Server überall alle Tresorrechte (AccessContext.FolderVault), unabhängig von Vererbung
+  const implicit: AccessSource[] = opts.tenantAdmin ? [{ level: VAULT_LEVELS.length, scope: tenantScope, tenantAdmin: true }] : [];
   const deptSources = (deptId: string) => [...own('TENANT', tenantScope), ...own(`DEPARTMENT:${deptId}`, { type: 'DEPARTMENT', id: deptId })];
   // Alle Rechte, die in einem Ordner wirken (eigene und geerbte), mit ihrer Herkunft
   const folderSources = (id: string, depth = 0): AccessSource[] => {
@@ -94,7 +100,7 @@ export function accessGroups<G extends AccessGrant>(grants: G[], structure: Stru
     const list = byKey.get(key)!;
     const scope: ScopeRef = { type: list[0].scopeType, id: list[0].scopeType === 'TENANT' ? null : list[0].scopeType === 'DEPARTMENT' ? list[0].departmentId : list[0].folderId };
     const ownMax = Math.max(...list.map((g) => g.level));
-    const inh = best(inheritedSources(scope));
+    const inh = best([...implicit, ...inheritedSources(scope)]);
     const effective = Math.max(ownMax, inh?.level ?? 0);
     const rows = [...list]
       .sort((a, b) => b.level - a.level)
@@ -103,6 +109,7 @@ export function accessGroups<G extends AccessGrant>(grants: G[], structure: Stru
         if (inh && inh.level === effective && inh.level > ownMax) return { grant, coveredBy: inh };
         return { grant, includedIn: ownMax };
       });
-    return { key, scope, effective, inherited: !!inh && inh.level > ownMax, rows };
+    const inherited = !!inh && inh.level > ownMax;
+    return { key, scope, effective, inherited, source: inherited ? inh : undefined, rows };
   });
 }

@@ -27,7 +27,9 @@ public sealed partial class AuthService(
     public async Task<object> Status()
     {
         var setup = await db.Users.AnyAsync(u => u.Status == UserStatus.SETUP_REQUIRED);
-        return new { setupRequired = setup, hibpEnabled = config.HibpEnabled, version = BuildInfo.Version };
+        // Öffentlich: nur die Hauptversion. Browser-Erweiterungen erkennen daran einen Bastion-Server (sie prüfen nur, ob es ein Text ist);
+        // die genaue Version sehen angemeldete System-Admins in den Systemeinstellungen.
+        return new { setupRequired = setup, hibpEnabled = config.HibpEnabled, version = BuildInfo.Version.Split('.')[0] };
     }
 
     /// <summary>KDF-Parameter. Für unbekannte Adressen deterministische Fake-Werte (keine User-Enumeration).</summary>

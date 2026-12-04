@@ -129,7 +129,7 @@ public sealed class EmergencyController(BastionDb db, PermissionService perms, A
         var current = await ActiveKey();
         // Ersetzen nur mit Angabe des bisherigen Schlüssels (verhindert versehentliches Überschreiben durch parallele Einrichtung)
         if (current?.Id != input.ReplaceKeyId) throw ApiException.Conflict("EMERGENCY_KEY_CHANGED");
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             await db.EmergencyKeys.ExecuteDeleteAsync();
             db.EmergencyKeys.Add(new EmergencyKey
@@ -253,7 +253,7 @@ public sealed class EmergencyController(BastionDb db, PermissionService perms, A
         var tenant = await TenantAdmin();
         var key = await ActiveKey() ?? throw ApiException.NotFound("NO_EMERGENCY_KEY");
         int approvals;
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             approvals = await db.EmergencyApprovals.Where(a => a.KeyId == key.Id && a.TenantId == tenant.Id).ExecuteDeleteAsync();
             await db.EmergencyFolderKeys.Where(w => w.KeyId == key.Id && w.Folder.TenantId == tenant.Id).ExecuteDeleteAsync();
@@ -359,7 +359,7 @@ public sealed class EmergencyController(BastionDb db, PermissionService perms, A
         {
             var ids = folderRows.Select(f => f.FolderId).ToList();
             var existing = (await db.EmergencyFolderKeys.Where(w => w.KeyId == input.KeyId && ids.Contains(w.FolderId)).Select(w => w.FolderId).ToListAsync()).ToHashSet();
-            await using var tx = await db.Database.BeginTransactionAsync();
+            await using var tx = await db.Database.BeginOrJoinTransactionAsync();
             foreach (var f in folderRows.Where(f => !existing.Contains(f.FolderId)))
             {
                 created += await db.Database.ExecuteSqlAsync($"""

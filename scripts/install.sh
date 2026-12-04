@@ -12,10 +12,12 @@
 #   HTTP_PORT, HTTPS_PORT  Ports des Reverse-Proxys (Standard: 80, 443)
 #   ACME_EMAIL           Kontaktadresse für Let's Encrypt (nur bei echter Domain gefragt; leer = ohne)
 #   BASTION_PROXY        ja|nein: Davor steht ein Proxy, der HTTPS annimmt, z. B. HAProxy auf pfSense (Standard: nein)
-#   TRUSTED_PROXIES      Adresse(n)/Netz(e) dieses Proxys (Standard: private_ranges = alle privaten Netze)
+#   TRUSTED_PROXIES      IP-Adresse(n) dieses Proxys (Pflicht, wenn BASTION_PROXY=ja; private_ranges wird abgelehnt)
 #   BASTION_BACKUP_KEY   ja|nein: Schlüssel für das Datenbank-Backup jetzt erzeugen (Standard: ja)
 #   BASTION_BASE_URL     Quelle für compose.yml und .env.example (Standard: dieses Release auf GitHub)
-#   BASTION_REGISTRY, BASTION_VERSION  andere Image-Quelle bzw. -Version (werden in .env übernommen)
+#   BASTION_ALLOW_UNSIGNED  ja: ohne cosign fortfahren (nur Prüfsummen und per Digest festgelegte Images; nicht empfohlen)
+#   BASTION_SKIP_VERIFY  ja: Prüfung der Herkunft ausschalten (nur für Tests mit eigener BASTION_BASE_URL)
+# Die Version der Images steht per Digest in compose.yml dieses Releases; für eine andere Version deren install.sh verwenden.
 set -euo pipefail
 umask 077
 
@@ -61,6 +63,54 @@ download() { # download URL ZIEL
   else fail "curl oder wget wird benötigt."; fi
 }
 
+# ---------- Herkunft prüfen (Sicherheitsanalyse F-01) ----------
+# Jede geladene Datei muss zur Prüfsummenliste SHA256SUMS des Releases passen, und diese Liste sowie alle Images müssen
+# vom Release-Workflow dieses Repositorys signiert sein (cosign, Pflicht). Die Images sind in
+# compose.yml ohnehin per Digest festgelegt: Ein nachträglich ausgetauschtes Image würde nicht gestartet.
+SIG_IDENTITY='^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$'
+SIG_ISSUER=https://token.actions.githubusercontent.com
+is_yes() { [[ $(printf %s "${1:-}" | tr "[:upper:]" "[:lower:]") =~ ^(j|ja|y|yes)$ ]]; }
+verify_release() { # verify_release VERZEICHNIS DATEI… (die Dateien liegen unter ihrem Namen im Release im VERZEICHNIS)
+  local dir=$1 f line ref
+  shift
+  if is_yes "${BASTION_SKIP_VERIFY:-}"; then
+    info "WARNUNG: Prüfung der Herkunft ausgeschaltet (BASTION_SKIP_VERIFY). Nur für Tests mit eigener Quelle verwenden."
+    return 0
+  fi
+  download "$BASE_URL/SHA256SUMS" "$dir/SHA256SUMS" || fail "SHA256SUMS fehlt in $BASE_URL; ohne Prüfsummen wird nichts installiert."
+  for f in "$@"; do
+    # Zeile "<Prüfsumme>  <Datei>" bzw. "<Prüfsumme> *<Datei>" (Binärmodus)
+    line=$(awk -v f="$f" 'length($1) == 64 && ($2 == f || $2 == "*" f) { print; exit }' "$dir/SHA256SUMS")
+    [ -n "$line" ] || fail "$f steht nicht in SHA256SUMS."
+    if command -v sha256sum >/dev/null; then
+      (cd "$dir" && printf '%s\n' "$line" | sha256sum -c --quiet -) >/dev/null 2>&1 \
+        || fail "Prüfsumme von $f stimmt nicht: Die Datei wurde unterwegs verändert oder stammt nicht aus diesem Release."
+    else
+      (cd "$dir" && printf '%s\n' "$line" | shasum -a 256 -c --quiet -) >/dev/null 2>&1 \
+        || fail "Prüfsumme von $f stimmt nicht: Die Datei wurde unterwegs verändert oder stammt nicht aus diesem Release."
+    fi
+  done
+  info "Prüfsummen ok."
+  if command -v cosign >/dev/null; then
+    download "$BASE_URL/SHA256SUMS.sigstore.json" "$dir/SHA256SUMS.sigstore.json" || fail "Signatur der Prüfsummen (SHA256SUMS.sigstore.json) fehlt."
+    cosign verify-blob --bundle "$dir/SHA256SUMS.sigstore.json" --certificate-identity-regexp "$SIG_IDENTITY" \
+      --certificate-oidc-issuer "$SIG_ISSUER" "$dir/SHA256SUMS" >/dev/null 2>&1 \
+      || fail "Signatur der Prüfsummen ungültig: Die Dateien stammen nicht vom Release-Workflow von Bastion."
+    if [ -f "$dir/compose.yml" ]; then
+      for ref in $(grep -oE 'ghcr\.io/[a-z0-9./-]+:[0-9.]+@sha256:[0-9a-f]{64}' "$dir/compose.yml" | sort -u); do
+        cosign verify "$ref" --certificate-identity-regexp "$SIG_IDENTITY" --certificate-oidc-issuer "$SIG_ISSUER" >/dev/null 2>&1 \
+          || fail "Signatur des Images $ref ungültig."
+      done
+    fi
+    info "Signaturen von Prüfsummen und Images ok (cosign)."
+  elif is_yes "${BASTION_ALLOW_UNSIGNED:-}"; then
+    info "WARNUNG: cosign fehlt, Signaturen nicht geprüft (BASTION_ALLOW_UNSIGNED). Geprüft sind nur Prüfsummen und Digests;"
+    info "         Prüfsummen und Dateien stammen dann aus derselben Quelle."
+  else
+    fail "cosign ist nicht installiert; ohne Signaturprüfung wird nichts installiert. Anleitung: https://github.com/ccbusse/bastion/blob/master/docs/OPERATIONS.de.md#cosign-installieren (bewusst ohne: BASTION_ALLOW_UNSIGNED=ja)."
+  fi
+}
+
 bold "Bastion – Installation"
 
 # ---------- Voraussetzungen ----------
@@ -74,9 +124,14 @@ cd "$DIR"
 
 # ---------- Dateien ----------
 info "Lade compose.yml und .env.example aus $BASE_URL …"
-download "$BASE_URL/compose.yml" compose.yml
-download "$BASE_URL/env.example" .env.example
-grep -q '^services:' compose.yml || fail "compose.yml ist keine Compose-Datei. Quelle prüfen: $BASE_URL"
+DL=$(mktemp -d)
+trap 'rm -rf "$DL"' EXIT
+download "$BASE_URL/compose.yml" "$DL/compose.yml"
+download "$BASE_URL/env.example" "$DL/env.example"
+verify_release "$DL" compose.yml env.example
+grep -q '^services:' "$DL/compose.yml" || fail "compose.yml ist keine Compose-Datei. Quelle prüfen: $BASE_URL"
+mv "$DL/compose.yml" compose.yml
+mv "$DL/env.example" .env.example
 
 # ---------- Fragen ----------
 echo
@@ -90,11 +145,20 @@ ask BASTION_PROXY "Steht ein Proxy davor, der HTTPS annimmt (z. B. HAProxy auf p
 PROXY=
 if [[ $(printf %s "$BASTION_PROXY" | tr "[:upper:]" "[:lower:]") =~ ^(j|ja|y|yes)$ ]]; then
   PROXY=1
-  ask TRUSTED_PROXIES "IP-Adresse oder Netz des Proxys (z. B. 10.8.10.1 oder 10.8.10.0/24)" private_ranges
+  # Bewusst ohne Vorbelegung: Nur der Proxy selbst darf die Client-IP (X-Forwarded-For) vorgeben. Wer anderen Adressen
+  # vertraut, lässt jeden Rechner dort eine beliebige IP behaupten (Sperren nach Fehlversuchen umgehen, falsche IP im Audit-Log).
+  ask TRUSTED_PROXIES "IP-Adresse des Proxys (z. B. 10.8.10.1; bei mehreren durch Leerzeichen getrennt)" ""
   TRUSTED_PROXIES=${TRUSTED_PROXIES//,/ }
-  [ -n "${TRUSTED_PROXIES// /}" ] || fail "Keine Adresse des Proxys angegeben."
+  [ -n "${TRUSTED_PROXIES// /}" ] || fail "Keine Adresse des Proxys angegeben (TRUSTED_PROXIES)."
   for p in $TRUSTED_PROXIES; do
-    [[ $p == private_ranges || ( $p =~ ^[0-9A-Fa-f.:]+(/[0-9]{1,3})?$ && $p =~ [.:] ) ]] || fail "Keine IP-Adresse bzw. kein Netz: $p"
+    [ "$p" != private_ranges ] || fail "private_ranges würde allen privaten Netzen vertrauen. Bitte die konkrete IP-Adresse des Proxys angeben (bei pfSense die Adresse der Schnittstelle zum Server, nicht die CARP-VIP)."
+    [[ $p =~ ^[0-9A-Fa-f.:]+(/[0-9]{1,3})?$ && $p =~ [.:] ]] || fail "Keine IP-Adresse bzw. kein Netz: $p"
+    if [[ $p == */* ]]; then
+      prefix=${p##*/}
+      if { [[ $p == *:* ]] && [ "$prefix" -lt 64 ]; } || { [[ $p != *:* ]] && [ "$prefix" -lt 24 ]; }; then
+        info "Achtung: $p ist ein großes Netz. Jeder Rechner darin kann eine beliebige Client-IP vorgeben; besser nur die Adresse des Proxys."
+      fi
+    fi
   done
 fi
 ACME_EMAIL=${ACME_EMAIL:-}
@@ -124,8 +188,6 @@ set_env APP_SECRET "$(rand_b64 48)"
 set_env POSTGRES_PASSWORD "$(rand_hex 32)"
 set_env APP_DB_PASSWORD "$(rand_hex 32)"
 set_env INITIAL_ADMIN_PASSWORD "$INITIAL"
-[ -n "${BASTION_REGISTRY:-}" ] && set_env BASTION_REGISTRY "$BASTION_REGISTRY"
-[ -n "${BASTION_VERSION:-}" ] && set_env BASTION_VERSION "$BASTION_VERSION"
 info ".env mit zufälligen Geheimnissen angelegt."
 
 # ---------- Backup-Schlüssel ----------
@@ -177,6 +239,7 @@ if [ -n "$PROXY" ]; then
   info " • Proxy davor: Das Backend dort per HTTPS ansprechen (${SERVER_IP:-<IP dieses Servers>}, Port $HTTPS_PORT, verschlüsselt)."
   info "   pfSense/HAProxy: Backend → Encrypt(SSL) = yes, SSL checks = no. Unverschlüsselt ergibt das eine Weiterleitungsschleife."
   info "   Bastion nutzt ein Zertifikat seiner lokalen CA; das Zertifikat für die Browser stellt der Proxy bereit."
+  info "   Firewall: Port $HTTPS_PORT dieses Servers nur vom Proxy ($TRUSTED_PROXIES) erreichbar machen, nicht direkt aus dem Netz."
 elif [ "$BASTION_DOMAIN" = "localhost" ]; then
   info " • Für localhost erzeugt Bastion ein selbstsigniertes Zertifikat: die Browserwarnung einmal bestätigen."
 else

@@ -51,7 +51,7 @@ export const articlesEn: Article[] = [
       { h: 'Locking and sessions' },
       { list: [
         'Bastion locks the vault automatically after a period of inactivity and removes the keys from memory. To lock right away, use the lock icon at the bottom of the sidebar.',
-        'Reloading the page (F5) keeps the vault unlocked. A new tab, closing the tab and signing out require the master password again.',
+        'Reloading the page (F5), a new tab, closing the tab and signing out lock the vault; the master password is needed again afterwards. The keys are kept only in the memory of the open page.',
         'Under [My account](/account) you see every signed-in browser and browser extension. Sign out unknown sessions there and then change your master password.',
         'Some actions are security-critical. Bastion then asks for your master password again; the confirmation is valid for five minutes.',
       ] },

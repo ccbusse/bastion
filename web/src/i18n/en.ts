@@ -179,7 +179,7 @@ export const en: Translation = {
     description: 'Access your vault right in the browser and fill in logins with one click.',
     features: {
       fill: { title: 'Fill only on click', text: 'Logins are never filled automatically, only after a click or Ctrl+Shift+L – and only on the matching domain over HTTPS.' },
-      readOnly: { title: 'Read-only', text: 'The extension can search, show and copy entries. Editing happens in the web app.' },
+      readOnly: { title: 'No editing', text: 'The extension can search, show and copy entries, but not change them. Editing happens in the web app.' },
       lock: { title: 'Automatic lock', text: 'Locked after inactivity, when the browser restarts and (except in Firefox) when the computer locks. Unlocking requires the master password.' },
     },
     install: 'Install',
@@ -549,7 +549,8 @@ export const en: Translation = {
     direct: 'granted directly',
     includedIn: 'included in {{level}}',
     coveredBy: 'covered by {{level}} {{source}}',
-    source: { tenant: 'for all departments', department: 'of department {{name}}', folder: 'of folder {{name}}' },
+    source: { tenant: 'for all departments', department: 'of department {{name}}', folder: 'of folder {{name}}', tenantAdmin: 'as tenant administrator' },
+    byTenantAdmin: 'as tenant administrator',
     revoke: 'Revoke access',
     tenantAdminNote: 'As tenant administrator, this person has full access to all folders, regardless of this list.',
     notApplied: 'Selection not applied: no access was granted.',

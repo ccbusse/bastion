@@ -177,7 +177,7 @@ export const de = {
     description: 'Greifen Sie direkt im Browser auf Ihren Tresor zu und füllen Sie Anmeldedaten mit einem Klick aus.',
     features: {
       fill: { title: 'Ausfüllen nur auf Klick', text: 'Anmeldedaten werden nie automatisch eingetragen, sondern nur nach Klick oder per Strg+Umschalt+L – und nur auf der passenden Domain über HTTPS.' },
-      readOnly: { title: 'Nur lesend', text: 'Die Erweiterung kann Einträge suchen, anzeigen und kopieren. Bearbeiten erfolgt in der Web-App.' },
+      readOnly: { title: 'Kein Bearbeiten', text: 'Die Erweiterung kann Einträge suchen, anzeigen und kopieren, aber nichts ändern. Bearbeiten erfolgt in der Web-App.' },
       lock: { title: 'Automatische Sperre', text: 'Gesperrt nach Inaktivität, beim Browser-Neustart und (außer in Firefox) beim Sperren des Rechners. Entsperren nur mit Masterpasswort.' },
     },
     install: 'Installieren',
@@ -547,7 +547,8 @@ export const de = {
     direct: 'direkt vergeben',
     includedIn: 'in {{level}} enthalten',
     coveredBy: 'überdeckt durch {{level}} {{source}}',
-    source: { tenant: 'für alle Abteilungen', department: 'der Abteilung {{name}}', folder: 'des Ordners {{name}}' },
+    source: { tenant: 'für alle Abteilungen', department: 'der Abteilung {{name}}', folder: 'des Ordners {{name}}', tenantAdmin: 'als Tenant-Administrator' },
+    byTenantAdmin: 'als Tenant-Administrator',
     revoke: 'Zugriff entziehen',
     tenantAdminNote: 'Als Tenant-Administrator hat die Person in allen Ordnern vollen Zugriff, unabhängig von dieser Liste.',
     notApplied: 'Auswahl nicht übernommen: Es wurde kein Zugriff gewährt.',

@@ -72,7 +72,7 @@ public sealed class InvitationService(
             TenantId = tenantId,
             SystemRole = input.SystemAdmin ? SystemRole.SYSTEM_ADMIN : SystemRole.USER,
         };
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             db.Users.Add(user);
             if (tenantId is { } t)
@@ -114,7 +114,7 @@ public sealed class InvitationService(
         if (user.Status != UserStatus.INVITED) throw ApiException.BadRequest("USER_NOT_INVITED");
         var token = CryptoUtil.RandomToken(32);
         var now = DateTime.UtcNow;
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             await db.Invitations.Where(i => i.UserId == userId && i.AcceptedAt == null && i.RevokedAt == null)
                 .ExecuteUpdateAsync(u => u.SetProperty(i => i.RevokedAt, now));

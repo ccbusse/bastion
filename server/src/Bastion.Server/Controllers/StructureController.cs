@@ -247,7 +247,7 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
             InheritPermissions = inherit,
             SecretKeyed = true,
         };
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             db.Folders.Add(folder);
             db.FolderKeys.AddRange(keys);
@@ -298,7 +298,7 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
         if (!FolderKeyProof.Verify(Auth.User.PublicKey, tenantId, folder.Id, me, me, own.WrappedKey, input.WrappedSecretKey, input.Signature))
             throw ApiException.BadRequest("INVALID_KEY_SIGNATURE");
         var myEndorsement = await db.KeyEndorsements.AsNoTracking().Where(e => e.TenantId == tenantId && e.UserId == me).Select(e => e.Signature).FirstOrDefaultAsync();
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             // Alle Einträge müssen in derselben Revision neu verschlüsselt vorliegen, sonst wiederholt der Client später
             await AssertAllItems(folder.Id, input.Items.Select(i => (i.Id, i.Revision)));
@@ -362,7 +362,7 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
         var mine = keys.FirstOrDefault(k => k.UserId == me);
         if (mine?.WrappedSecretKey is null) throw ApiException.BadRequest("OWN_KEY_REQUIRED");
 
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             // Alle Einträge müssen in ihrer aktuellen Revision neu verschlüsselt vorliegen
             await AssertAllItems(folder.Id, input.Items.Select(i => (i.Id, i.Revision)));

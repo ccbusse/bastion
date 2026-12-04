@@ -186,7 +186,7 @@ public sealed class UsersController(
     {
         var target = (await LoadTarget(id, P.UsersManage)).User;
         if (target.TenantId is { } tid) await org.AssertNotLastAdmin(tid, target.Id);
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             await db.Users.Where(u => u.Id == target.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, UserStatus.DISABLED).SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
             await db.Sessions.Where(s => s.UserId == target.Id).ExecuteDeleteAsync();
@@ -245,7 +245,7 @@ public sealed class UsersController(
         var me = Auth.User;
         // Erneute Prüfung des eigenen Masterpassworts: eine übernommene Sitzung allein reicht nicht
         await authService.VerifyAuthHash(me, body.AuthHash, Meta);
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             await db.Users.Where(u => u.Id == target.Id).ExecuteUpdateAsync(u => u
                 .SetProperty(x => x.TotpEnabled, false)
@@ -302,7 +302,7 @@ public sealed class UsersController(
         if (!CryptoUtil.SafeEqual(CryptoUtil.Sha256Hex(Convert.FromBase64String(input.RecoveryProof)), target.RecoveryVerifier)) throw ApiException.Forbidden("INVALID_RECOVERY_PROOF");
         var hash = await passwords.Hash(input.AuthHash);
         int deleted;
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             deleted = await db.Items.Where(i => i.OwnerId == target.Id).ExecuteDeleteAsync();
             await db.Users.Where(u => u.Id == target.Id).ExecuteUpdateAsync(u => u
