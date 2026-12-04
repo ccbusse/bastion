@@ -182,11 +182,25 @@ Backup-Datei:       AES-256-GCM(zufälliger Schlüssel, gzip(JSON)), AAD = Schl�
 
 ### Offene Punkte aus dem Sicherheitsaudit vom 2026-11-10
 
-Umgesetzt in 2.0.0: Herkunftsnachweis für Ordnerschlüssel, Schutz vor Überlastung, Entfernen des Exportziels Cloud-Speicher (S3). Umgesetzt in 2.1.0: automatisches, verschlüsseltes Datenbank-Backup mit getesteter Wiederherstellung (Abschnitt 8); Festplattenverschlüsselung auf dem Host steht als Vorgabe in der Betriebsanleitung (docs/OPERATIONS.de.md, Produktion). Noch offen:
+Umgesetzt in 2.0.0: Herkunftsnachweis für Ordnerschlüssel, Schutz vor Überlastung, Entfernen des Exportziels Cloud-Speicher (S3). Umgesetzt in 2.1.0: automatisches, verschlüsseltes Datenbank-Backup mit getesteter Wiederherstellung (Abschnitt 8); Festplattenverschlüsselung auf dem Host steht als Vorgabe in der Betriebsanleitung (docs/OPERATIONS.de.md, Produktion). Umgesetzt in 2.13.0: Versionsnummer nicht mehr öffentlich (siehe Analyse vom 2026-12-04, F-08). Noch offen:
 
 | Punkt | Problem | Vorschlag |
 |---|---|---|
-| **Versionsnummer öffentlich** | `GET /api/auth/status` und `/api/health` nennen die genaue Version ohne Anmeldung. Erleichtert gezielte Angriffe auf bekannte Schwachstellen. | Nur angemeldeten Benutzern anzeigen. Die Browser-Erweiterung prüft beim Verbinden, dass `version` ein Text ist: Das Feld muss bleiben (z. B. fester Wert). |
 | **Getrennte Signaturschlüssel je Konto** | Der Herkunftsnachweis nutzt denselben RSA-Schlüssel wie der Schlüsselaustausch (siehe Zeile „Herkunftsnachweis“ oben). | Eigener Signaturschlüssel je Konto, mit Beglaubigung durch den Tenant. |
+
+### Sicherheitsanalyse vom 2026-12-04
+
+Statische Prüfung des Codes von 2.12.0 (Bericht: Bastion-Sicherheitsanalyse.pdf). Kein Weg, mit dem ein fremder Benutzer Tresorinhalte lesen kann; acht Härtungen:
+
+| Nr. | Punkt | Status |
+|---|---|---|
+| F-01 | Installation und Update erzwingen weder Image-Digests noch Signatur- bzw. Prüfsummenprüfung | offen |
+| F-02 | Datenänderung und Audit-Eintrag laufen in getrennten Transaktionen | offen |
+| F-03 | Entsperrte Schlüssel überleben ein Neuladen (verschlüsselt in sessionStorage) | offen |
+| F-04 | Ausfüllen der Erweiterung vergleicht nur den Hostnamen, nicht die vollständige Herkunft | offen |
+| F-05 | Suchbegriff der Tresorsuche steht in der Adresse (`?q=`) | offen |
+| F-06 | Erweiterung ist nicht vollständig lesend; Tenant-Wechsel gilt für alle Sitzungen des Kontos | offen |
+| F-07 | `install.sh` schlägt `private_ranges` als vertrauenswürdige Proxys vor | offen |
+| F-08 | `/api/health` und `/api/auth/status` nennen die genaue Version | umgesetzt in 2.13.0: `/api/health` meldet nur noch `ok`, `/api/auth/status` nur die Hauptversion (ältere Erweiterungen brauchen den Wert); die genaue Version sehen angemeldete System-Admins |
 
 **Bewusste Entscheidungen (keine offenen Punkte):** Zwei-Faktor-Anmeldung bleibt freiwillig, auch für Administratoren. Der Notfallschlüssel bleibt ein Generalschlüssel: Wer Schlüsselblatt und Passphrase hält, kann alle freigegebenen Tresore lesen, einschließlich persönlicher.

@@ -59,7 +59,8 @@ public sealed partial class MiscController(BastionDb db, AppConfig config, IHttp
     public async Task<object> Health()
     {
         await db.Database.ExecuteSqlRawAsync("SELECT 1");
-        return new { status = "ok", version = BuildInfo.Version };
+        // Ohne Versionsnummer: öffentlich erreichbar, die genaue Version erleichterte gezielte Angriffe auf veraltete Installationen
+        return new { status = "ok" };
     }
 
     /// <summary>Verfügbare Pakete der Browser-Erweiterung (Dateiname, Größe, SHA-256 zur Prüfung nach dem Download).</summary>

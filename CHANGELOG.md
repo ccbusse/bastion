@@ -16,6 +16,10 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 - Rechte-Dialog: Eine gewählte, aber nicht gewährte Zugriffsstufe oder Verwaltungsrolle geht beim Schließen verloren; ein kurzer Hinweis sagt das jetzt.
 - Browser-Erweiterung: zeigt GPG-Schlüssel an und kommt mit künftigen, ihr unbekannten Eintragstypen zurecht.
 
+### Sicherheit
+Umsetzung der Sicherheitsanalyse vom 2026-12-04 (Übersicht in docs/SECURITY.md, Abschnitt 9):
+- F-08: `/api/health` nennt keine Version mehr, `/api/auth/status` nur noch die Hauptversion. Die genaue Version sehen angemeldete System-Admins in den Systemeinstellungen.
+
 ### Hinweise zum Update
 - Ältere Browser-Erweiterungen kennen den GPG-Schlüssel nicht; der Server liefert ihnen solche Einträge deshalb nicht aus, alles andere funktioniert wie bisher. GPG-Schlüssel erscheinen in der Erweiterung, sobald die neue Version aus dem Chrome Web Store bzw. von Firefox Add-ons installiert ist.
 
