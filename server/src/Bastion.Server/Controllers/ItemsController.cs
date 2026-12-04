@@ -167,7 +167,7 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
             folders[fid?.ToString() ?? ""] = await AssertWritable(ctx, fid);
         }
         var count = 0;
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             foreach (var i in body.Items)
             {

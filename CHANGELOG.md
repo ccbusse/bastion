@@ -18,6 +18,7 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ### Sicherheit
 Umsetzung der Sicherheitsanalyse vom 2026-12-04 (Übersicht in docs/SECURITY.md, Abschnitt 9):
+- F-02: Änderung und Audit-Eintrag gelingen oder scheitern gemeinsam. Jede ändernde Anfrage läuft in einer Datenbank-Transaktion, ihre Audit-Einträge werden darin unmittelbar vor dem Bestätigen geschrieben. Erwartete Fehler wie ein falsches Passwort werden weiterhin protokolliert.
 - F-03: Neu laden (F5) sperrt den Tresor wieder. Die mit 2.8.0 eingeführte verschlüsselte Ablage der entsperrten Schlüssel im Tab ist samt Server-Endpunkt entfernt; die Schlüssel liegen wieder nur im Arbeitsspeicher der geöffneten Seite.
 - F-04: Die Browser-Erweiterung füllt nur noch aus, wenn die Seite genau die im Eintrag gespeicherte Herkunft hat: Protokoll, Host und Port. `www.example.de` und `example.de` gelten nicht mehr als gleich, ein anderer Port ebenfalls nicht. Unmittelbar vor dem Ausfüllen wird die Seite in ihr selbst noch einmal mit dem Eintrag verglichen.
 - F-05: Der Suchbegriff der Tresorsuche steht nicht mehr in der Adresse (bisher `?q=`), sondern nur im Arbeitsspeicher der Seite. So landet er nicht in Browserverlauf, Screenshots oder Zugriffslogs. Er bleibt beim Wechsel zwischen Ordnern erhalten, nicht aber beim Neuladen.

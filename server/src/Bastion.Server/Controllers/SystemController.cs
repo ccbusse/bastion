@@ -79,7 +79,7 @@ public sealed partial class SystemController(
         if (await db.Tenants.AnyAsync(t => t.Slug == slug)) throw ApiException.Conflict("SLUG_EXISTS");
         if (adminEmail is not null && await db.Users.AnyAsync(u => u.Email == adminEmail)) throw ApiException.Conflict("EMAIL_EXISTS");
         var tenant = new Tenant { Name = body.Name.Trim(), Slug = slug, RequireMfa = body.RequireMfa };
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             db.Tenants.Add(tenant);
             org.AddBuiltinRoles(tenant.Id);
@@ -131,7 +131,7 @@ public sealed partial class SystemController(
         if (confirm != tenant.Slug) throw ApiException.BadRequest("CONFIRMATION_MISMATCH");
         // System-Admin-Konten werden nur vom Tenant gelöst, nicht mitgelöscht
         var activeHere = await db.Users.Where(u => u.TenantId == id && u.SystemRole == SystemRole.SYSTEM_ADMIN).Select(u => u.Id).ToListAsync();
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             await db.Users.Where(u => u.TenantId == id && u.SystemRole == SystemRole.SYSTEM_ADMIN).ExecuteUpdateAsync(u => u.SetProperty(x => x.TenantId, (Guid?)null));
             await db.Tenants.Where(t => t.Id == id).ExecuteDeleteAsync();
@@ -234,6 +234,12 @@ public sealed partial class SystemController(
             await audit.Log(new AuditEntry("tenant.sysadmin_switched", TenantId: id, Actor: Actor.Of(Auth.User), TargetType: "user", TargetId: Auth.User.Id.ToString(),
                 Metadata: new { from }, Meta: Meta));
         }
+        else
+        {
+            // Schon aktiv (z. B. weil das Konto diesen Tenant als Standard hat): die eigene Sitzung trotzdem darauf festlegen,
+            // sonst folgte sie einem späteren Wechsel in einer anderen Sitzung
+            await db.Sessions.Where(s => s.Id == Auth.Session.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.ActiveTenantId, id));
+        }
         return OkResult;
     }
 
@@ -252,7 +258,7 @@ public sealed partial class SystemController(
     private async Task JoinTenant(Guid tenantId)
     {
         var user = Auth.User;
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             await SwitchTo(user.Id, tenantId);
             await org.AddTenantAdmin(tenantId, user.Id, user.Id);
@@ -272,7 +278,7 @@ public sealed partial class SystemController(
         if (!(await org.SysadminTenantIds(user.Id)).Contains(id)) throw ApiException.BadRequest("NOT_TENANT_MEMBER");
         await org.AssertNotLastAdmin(id, user.Id);
         var keyedFolders = await perms.FoldersKeyedBy(user.Id, id);
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             await db.RoleAssignments.Where(a => a.TenantId == id && a.UserId == user.Id).ExecuteDeleteAsync();
             await db.FolderKeys.Where(k => k.UserId == user.Id && k.Folder.TenantId == id).ExecuteDeleteAsync();

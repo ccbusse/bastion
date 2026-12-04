@@ -81,7 +81,7 @@ public sealed class TenantController(BastionDb db, PermissionService perms, Audi
             await db.TenantJoinRequests.Where(r => r.Id == id).ExecuteDeleteAsync();
             throw ApiException.BadRequest("JOIN_REQUEST_INVALID");
         }
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             await org.AddTenantAdmin(t, requester.Id, Auth.User.Id);
             // Ohne aktiven Tenant wechselt der System-Admin in diesen; sonst wechselt er selbst bei Bedarf

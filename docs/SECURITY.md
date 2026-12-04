@@ -195,7 +195,7 @@ Statische Prüfung des Codes von 2.12.0 (Bericht: Bastion-Sicherheitsanalyse.pdf
 | Nr. | Punkt | Status |
 |---|---|---|
 | F-01 | Installation und Update erzwingen weder Image-Digests noch Signatur- bzw. Prüfsummenprüfung | offen |
-| F-02 | Datenänderung und Audit-Eintrag laufen in getrennten Transaktionen | offen |
+| F-02 | Datenänderung und Audit-Eintrag laufen in getrennten Transaktionen | umgesetzt in 2.13.0: Jede ändernde Anfrage läuft in einer Transaktion, ihre Audit-Einträge werden darin unmittelbar vor dem Bestätigen geschrieben; scheitert das Protokollieren, wird die Änderung zurückgerollt. Erwartete Fehler (z. B. falsches Passwort) werden weiter protokolliert. Test mit einem Trigger, der den Audit-Eintrag scheitern lässt |
 | F-03 | Entsperrte Schlüssel überleben ein Neuladen (verschlüsselt in sessionStorage) | umgesetzt in 2.13.0: Funktion entfernt (Endpunkt `/auth/session/reload-key` und Ablage im Browser); Neuladen sperrt wieder, Reste aus älteren Tabs werden beim Start verworfen |
 | F-04 | Ausfüllen der Erweiterung vergleicht nur den Hostnamen, nicht die vollständige Herkunft | umgesetzt in 2.13.0 (mit der neuen Erweiterung): Vergleich der vollständigen Herkunft (Protokoll, Host, Port), `www.` nicht mehr gleichgesetzt, erneute Prüfung gegen die Herkunft des Eintrags im Frame |
 | F-05 | Suchbegriff der Tresorsuche steht in der Adresse (`?q=`) | umgesetzt in 2.13.0: Der Suchbegriff liegt nur im Arbeitsspeicher der Seite und wird beim Verlassen der Tresorseite verworfen; `?q=` aus alten Links wird aus der Adresse entfernt |

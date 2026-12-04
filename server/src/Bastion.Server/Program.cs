@@ -72,6 +72,7 @@ services.AddScoped<PermissionService>();
 services.AddScoped<OrgService>();
 services.AddScoped<AuthService>();
 services.AddScoped<SessionGuard>();
+services.AddScoped<RequestTransactionFilter>();
 services.AddBastionDomainServices();
 services.AddEmergencyServices();
 services.AddHostedService<SessionCleanup>();
@@ -98,6 +99,7 @@ services
     {
         o.Filters.AddService<SessionGuard>();
         o.Filters.Add<CreatedStatusFilter>();
+        o.Filters.AddService<RequestTransactionFilter>();
         o.ModelBindingMessageProvider.SetValueMustNotBeNullAccessor(_ => "required");
     })
     .AddJsonOptions(o => Json.Configure(o.JsonSerializerOptions))

@@ -4,6 +4,7 @@ using Bastion.Server.Auth;
 using Bastion.Server.Common;
 using Bastion.Server.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Bastion.Server.Services;
 
@@ -36,11 +37,14 @@ public sealed record ChainResult(
 /// Manipulationssicheres Audit-Log: Jeder Eintrag enthält den HMAC seines Vorgängers (Hash-Kette, Schlüssel aus APP_SECRET).
 /// Zusätzlich verhindert ein Datenbank-Trigger UPDATE/DELETE/TRUNCATE, und das Datenbankkonto der Anwendung darf nur anhängen.
 /// </summary>
-public sealed class AuditService(IDbContextFactory<BastionDb> dbFactory, CryptoUtil crypto, ILogger<AuditService> logger) : IAsyncDisposable, IDisposable
+public sealed class AuditService(IDbContextFactory<BastionDb> dbFactory, BastionDb requestDb, CryptoUtil crypto, ILogger<AuditService> logger) : IAsyncDisposable, IDisposable
 {
     // Eigener Datenbankkontext: Ein Audit-Eintrag speichert nie versehentlich offene Änderungen des Aufrufers mit
     private BastionDb? ownDb;
     private BastionDb db => ownDb ??= dbFactory.CreateDbContext();
+
+    /// <summary>In ändernden Anfragen gesammelte Einträge (siehe <see cref="RequestTransactionFilter"/>); null = sofort schreiben.</summary>
+    private List<(AuditEntry Entry, DateTime At)>? deferred;
 
     public ValueTask DisposeAsync() => ownDb?.DisposeAsync() ?? ValueTask.CompletedTask;
     public void Dispose() => ownDb?.Dispose();
@@ -73,18 +77,89 @@ public sealed class AuditService(IDbContextFactory<BastionDb> dbFactory, CryptoU
         return HmacPrefix + crypto.AuditMac(Json.Stable(fields));
     }
 
+/// <summary>
+    /// Schreibt einen Audit-Eintrag. In einer ändernden Anfrage wird er gesammelt und zusammen mit deren Änderungen in
+    /// derselben Transaktion geschrieben (Sicherheitsanalyse F-02); sonst (lesende Anfragen, Hintergrunddienste) sofort.
+    /// </summary>
     public async Task Log(AuditEntry entry)
+    {
+        var at = TruncateMs(DateTime.UtcNow);
+        if (deferred is not null)
+        {
+            deferred.Add((entry, at));
+            return;
+        }
+        await Write([(entry, at)], null);
+    }
+
+    /// <summary>Ab jetzt Einträge sammeln, bis <see cref="FlushDeferred"/> sie in die Transaktion der Anfrage schreibt.</summary>
+    public void DeferToRequestTransaction() => deferred ??= [];
+
+    /// <summary>Gesammelte Einträge in der laufenden Transaktion der Anfrage schreiben (unmittelbar vor deren Bestätigung).</summary>
+    public async Task FlushDeferred()
+    {
+        var items = TakeDeferred();
+        if (items.Count == 0) return;
+        var tx = requestDb.Database.CurrentTransaction ?? throw new InvalidOperationException("Keine Transaktion der Anfrage");
+        await Write(items, tx);
+    }
+
+    /// <summary>Gesammelte Einträge eigenständig schreiben, nachdem die Transaktion der Anfrage nicht bestätigt werden konnte.</summary>
+    public async Task FlushDeferredStandalone()
+    {
+        var items = TakeDeferred();
+        if (items.Count > 0) await Write(items, null);
+    }
+
+    /// <summary>Gesammelte Einträge verwerfen (Anfrage zurückgerollt: sie beschrieben nicht Geschehenes).</summary>
+    public void DiscardDeferred() => deferred?.Clear();
+
+    private List<(AuditEntry Entry, DateTime At)> TakeDeferred()
+    {
+        var items = deferred?.ToList() ?? [];
+        deferred?.Clear();
+        return items;
+    }
+
+    /// <summary>
+    /// Hängt Einträge an die Hash-Kette an. Ohne <paramref name="join"/> in eigener Transaktion; sonst in der übergebenen
+    /// Transaktion der Anfrage (eigener Kontext auf derselben Verbindung, damit keine offenen Änderungen mitgespeichert werden).
+    /// </summary>
+    private async Task Write(IReadOnlyList<(AuditEntry Entry, DateTime At)> items, IDbContextTransaction? join)
     {
         try
         {
-            await using var tx = await db.Database.BeginTransactionAsync();
-            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({AuditLockId})");
-            var prevHash = await db.AuditLogs.OrderByDescending(a => a.Id).Select(a => a.Hash).FirstOrDefaultAsync() ?? Genesis;
+            if (join is null)
+            {
+                await using var tx = await db.Database.BeginTransactionAsync();
+                await AppendRows(db, items);
+                await tx.CommitAsync();
+                return;
+            }
+            await using var ctx = dbFactory.CreateDbContext();
+            ctx.Database.SetDbConnection(requestDb.Database.GetDbConnection(), contextOwnsConnection: false);
+            await ctx.Database.UseTransactionAsync(join.GetDbTransaction());
+            await AppendRows(ctx, items);
+        }
+        catch (Exception e)
+        {
+            // Audit-Fehler dürfen nicht unbemerkt bleiben
+            logger.LogError(e, "Audit-Eintrag konnte nicht geschrieben werden: {Actions}", string.Join(", ", items.Select(i => i.Entry.Action)));
+            throw;
+        }
+    }
+
+    private async Task AppendRows(BastionDb target, IReadOnlyList<(AuditEntry Entry, DateTime At)> items)
+    {
+        await target.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({AuditLockId})");
+        var prevHash = await target.AuditLogs.OrderByDescending(a => a.Id).Select(a => a.Hash).FirstOrDefaultAsync() ?? Genesis;
+        foreach (var (entry, at) in items)
+        {
             // Über JSON normalisiert, damit der Hash genau dem gespeicherten (und später gelesenen) JSONB-Wert entspricht
             var metadata = entry.Metadata is null ? null : Json.Stable(Json.Parse(Json.SerializeCompact(entry.Metadata)));
             var row = new AuditLog
             {
-                CreatedAt = TruncateMs(DateTime.UtcNow),
+                CreatedAt = at,
                 TenantId = entry.TenantId,
                 ActorId = entry.Actor?.Id,
                 ActorEmail = entry.Actor?.Email,
@@ -97,20 +172,14 @@ public sealed class AuditService(IDbContextFactory<BastionDb> dbFactory, CryptoU
                 PrevHash = prevHash,
             };
             row.Hash = EntryHash(prevHash, row);
-            db.AuditLogs.Add(row);
-            await db.SaveChangesAsync();
-            await tx.CommitAsync();
-            db.Entry(row).State = EntityState.Detached;
-        }
-        catch (Exception e)
-        {
-            // Audit-Fehler dürfen nicht unbemerkt bleiben
-            logger.LogError(e, "Audit-Eintrag konnte nicht geschrieben werden: {Action}", entry.Action);
-            throw;
+            target.AuditLogs.Add(row);
+            // Einzeln speichern: Die Reihenfolge der IDs muss der Kette entsprechen
+            await target.SaveChangesAsync();
+            target.Entry(row).State = EntityState.Detached;
+            prevHash = row.Hash;
         }
     }
 
-    /// <summary>Letzter Eintrag der Kette (Nummer, Hash, Zeitpunkt); dient als externer Anker (Server-Log, Notfall-Backup, Notiz).</summary>
     public async Task<AuditHead?> Head()
     {
         var row = await db.AuditLogs.AsNoTracking().OrderByDescending(a => a.Id).Select(a => new { a.Id, a.Hash, a.CreatedAt }).FirstOrDefaultAsync();

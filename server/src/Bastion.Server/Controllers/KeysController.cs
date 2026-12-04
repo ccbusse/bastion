@@ -69,7 +69,7 @@ public sealed class KeysController(BastionDb db, PermissionService perms, AuditS
             .ToListAsync();
         var byFolder = rows.ToDictionary(r => r.FolderId);
         var count = 0;
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             foreach (var a in body.Attestations)
             {
@@ -209,7 +209,7 @@ public sealed class KeysController(BastionDb db, PermissionService perms, AuditS
         if (created.Count == 0 && replaced.Count == 0) return new { created = 0 };
         var count = 0;
         var secretUpdates = 0;
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             foreach (var g in created) count += await InsertIgnore.FolderKey(db, g);
             // Nur ersetzen, falls der Geheim-Schlüssel noch fehlt (parallele Verteilung durch mehrere Schlüsselhalter)
@@ -302,7 +302,7 @@ public sealed class KeysController(BastionDb db, PermissionService perms, AuditS
         if (updated == 0) throw ApiException.BadRequest("ALREADY_INITIALIZED");
         // System-Admins sind von der Tenant-Wiederherstellung ausgenommen
         string? recoveryAccountKey = user.SystemRole == SystemRole.SYSTEM_ADMIN ? null : body.RecoveryAccountKey;
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             db.RecoveryGrants.Add(new RecoveryGrant { TenantId = tenant.Id, UserId = user.Id, WrappedKey = body.WrappedKey });
             db.KeyEndorsements.Add(new KeyEndorsement { TenantId = tenant.Id, UserId = user.Id, Signature = body.Endorsement, SignedById = user.Id });
@@ -340,7 +340,7 @@ public sealed class KeysController(BastionDb db, PermissionService perms, AuditS
             .SetProperty(t => t.ProtectedSigningPrivateKey, body.ProtectedSigningPrivateKey)
             .SetProperty(t => t.UpdatedAt, now));
         if (updated == 0) throw ApiException.BadRequest("ALREADY_INITIALIZED");
-        await using (var tx = await db.Database.BeginTransactionAsync())
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             foreach (var e in valid) await InsertIgnore.Endorsement(db, tenant.Id, e.UserId, e.Signature, user.Id);
             await InsertIgnore.UpsertTrustAnchor(db, user.Id, tenant.Id, body.TrustAnchor);
