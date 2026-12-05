@@ -155,7 +155,12 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
         var ctx = await perms.ForUser(Auth.User);
         var allowed = ctx.Has(P.StructureManage) || ctx.DeptVault(dept.Id).Contains(P.VaultManage) || (parent is not null && ctx.CanFolder(PermissionService.Ref(parent), P.VaultManage));
         if (!allowed) throw ApiException.Forbidden();
-        return (dept, parent, new FolderRef(Guid.Empty, dept.Id, parent?.Id, inherit));
+        var virt = new FolderRef(Guid.Empty, dept.Id, parent?.Id, inherit);
+        // Wer einen Ordner anlegt, erzeugt dessen Schlüssel im eigenen Browser und kennt ihn damit. Er muss den neuen Ordner
+        // deshalb selbst sehen dürfen: Sonst könnte z. B. ein Abteilungs-Manager in einem gesperrten Ordner einen Unterordner
+        // anlegen und alles entschlüsseln, was Berechtigte dort später speichern.
+        if (!ctx.CanFolder(virt, P.VaultView)) throw ApiException.Forbidden("FOLDER_ACCESS_REQUIRED");
+        return (dept, parent, virt);
     }
 
     /// <summary>Beglaubigte Empfänger eines (neuen) Ordners; der eigene Schlüssel braucht keine Beglaubigung.</summary>

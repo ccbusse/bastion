@@ -45,7 +45,7 @@ Ordnerschlüssel werden mit dem öffentlichen Schlüssel des Empfängers verpack
 * Der Browser des Empfängers verwendet einen Schlüssel nur, wenn die Signatur stimmt **und** der Schlüssel des Absenders vom Tenant beglaubigt ist (Prüfung gegen den eigenen Vertrauensanker) – oder wenn er das Paket selbst signiert hat. Öffentlicher Schlüssel und Beglaubigung des Absenders liegen mit im Datensatz, damit die Prüfung auch nach dessen Ausscheiden möglich bleibt.
 * Schlüssel ohne gültigen Nachweis werden nicht geladen; die Oberfläche warnt, der Ordner bleibt unlesbar, bis ein Manager den Schlüssel erneuert. Der Server prüft die Signatur zusätzlich beim Speichern, maßgeblich ist aber die Prüfung im Browser.
 * Wird jemandem das Recht „Passwörter anzeigen“ entzogen, entfernt der Server den Geheim-Schlüssel aus dem Paket und behält dessen SHA-256-Wert, damit die Signatur über den verbleibenden Ordnerschlüssel prüfbar bleibt.
-* **Übernahme bestehender Schlüssel:** Konten aus der Zeit vor dem Nachweis bestätigen ihre bereits gehaltenen Schlüssel beim nächsten Entsperren einmalig selbst und vermerken das im Vertrauensanker (den nur der Inhaber des AccountKeys erzeugen kann) sowie im Browser. Neue Konten verwenden von Anfang an nur Schlüssel mit Nachweis.
+* **Übernahme bestehender Schlüssel:** Konten aus der Zeit vor dem Nachweis bestätigen ihre bereits gehaltenen Schlüssel beim nächsten Entsperren einmalig selbst und vermerken das im Vertrauensanker (den nur der Inhaber des AccountKeys erzeugen kann) sowie im Browser. Den Anker ersetzt der Server dabei nur mit einer Signatur des Kontoschlüssels über den neuen Anker (RSA-PSS über Tenant, Benutzer und SHA-256 des Ankers); eine übernommene Sitzung ohne Masterpasswort kann ihn weder unbrauchbar machen noch auf einen früheren Stand zurücksetzen. Neue Konten verwenden von Anfang an nur Schlüssel mit Nachweis.
 * Grenzen: siehe Abschnitt 9.
 
 ### Algorithmen (BSI TR-02102-1, Stand 2025)
@@ -125,6 +125,8 @@ Backup-Datei:       AES-256-GCM(zufälliger Schlüssel, gzip(JSON)), AAD = Schl�
 * Vererbung Tenant → Abteilung → Ordner, abschaltbar je Ordner. Die Vererbung eines Ordners ändern nur Tenant-Admins und Manager dieses Ordners.
 * **Keine Rechteausweitung:** Nur Tenant-Admins vergeben `tenant.admin`. Rollenverwalter vergeben nur Tenant-Rechte, die sie selbst besitzen. Tresorrechte vergibt jeder, auch ein Rollenverwalter, nur in Bereichen, in denen er diese Rechte selbst besitzt. Werden die Rechte einer Rolle geändert, prüft der Server das für jede bestehende Zuweisung.
 * Ordner mit Einträgen löscht nur, wer den Ordner selbst verwalten darf. Gesperrte Ordner bleiben auch für Abteilungs-Manager unantastbar.
+* **Ordner anlegen nur mit eigenem Zugriff:** Den Schlüssel eines neuen Ordners erzeugt der Browser des Anlegenden, der ihn damit kennt. Der Server lässt einen Ordner daher nur anlegen, wenn der Anlegende den neuen Ordner (mit der gewählten Vererbung) selbst sehen darf. Ein Abteilungs-Manager kann so keinen Unterordner in einem gesperrten Ordner anlegen, ein Strukturverwalter ohne Tresorrechte keinen Ordner. Gesperrte Ordner ohne eigene Zuweisung legen Tenant-Admins an.
+* **Schutzeinstellungen des Tenants** (2FA-Pflicht, Zustimmungspflicht für den Beitritt von System-Admins) schalten nur Tenant-Admins ab; Einstellungsverwalter (`tenant.settings.manage`) dürfen sie nur einschalten.
 * Der letzte aktive Tenant-Admin kann nicht entfernt werden.
 * Unternehmenseinträge können nicht in persönliche Tresore verschoben werden.
 * System-Admins haben grundsätzlich **keinen** Zugriff auf Tenant-Tresore, sie verwalten nur Tenants und Tenant-Admins. Ausnahme ist das von Tenant-Admins freigegebene Notfall-Backup (Abschnitt 4a), das nur mit Schlüsselblatt und Passphrase lesbar ist.
@@ -204,5 +206,17 @@ Statische Prüfung des Codes von 2.12.0 (Bericht: Bastion-Sicherheitsanalyse.pdf
 | F-08 | `/api/health` und `/api/auth/status` nennen die genaue Version | umgesetzt in 2.13.0: `/api/health` meldet nur noch `ok`, `/api/auth/status` nur die Hauptversion (ältere Erweiterungen brauchen den Wert); die genaue Version sehen angemeldete System-Admins |
 | N-01 | Nachprüfung: Nach Entzug der Tenant-Rolle blieb der Tenant in Sitzungen aktiv, in denen Sitzungs- und Konto-Tenant übereinstimmten | umgesetzt in 2.13.0: Mitgliedschaft wird bei jeder Anfrage geprüft (erst Sitzung, dann Kontostandard, sonst kein Tenant); beim Entzug werden Sitzungen und Kontostandard bereinigt |
 | N-02 | Nachprüfung: Rechte-Ansicht zeigte bei Tenant-Admins und älteren gemischten Rollen eine zu niedrige wirksame Stufe | umgesetzt in 2.13.0: Tenant-Admins überall mit höchster Stufe („als Tenant-Administrator“), Tresorrechte aller Rollen fließen in die Anzeige ein |
+
+### Penetrationstest vom 2026-12-05
+
+Angriffe gegen eine isolierte Testinstanz mit Testkonten aller Rollen (Code von 2.13.0). Kein Weg, mit dem ein fremder Benutzer oder Tenant Tresorinhalte lesen kann; drei Lücken für Angreifer aus der eigenen Organisation bzw. mit übernommener Sitzung, Regressionstests in `tests/security/insider.test.mjs`:
+
+| Nr. | Punkt | Status |
+|---|---|---|
+| P-01 | Abteilungs-Manager bzw. Strukturverwalter konnten Ordner anlegen, die sie selbst nicht sehen dürfen (z. B. Unterordner in gesperrten Ordnern), und kannten deren Schlüssel | umgesetzt: Anlegen nur mit eigenem Lesezugriff auf den neuen Ordner (`FOLDER_ACCESS_REQUIRED`), Abschnitt 5 |
+| P-02 | Mit `tenant.settings.manage` ließen sich 2FA-Pflicht und Zustimmungspflicht für System-Admins ohne Tenant-Admin-Recht abschalten | umgesetzt: Abschalten nur durch Tenant-Admins (`TENANT_ADMIN_REQUIRED`), Abschnitt 5 |
+| P-03 | Eine übernommene Sitzung konnte den Vertrauensanker über `POST /keys/folders/attest` ersetzen (unbrauchbar machen oder auf einen früheren Stand zurücksetzen) | umgesetzt: nur mit Signatur des Kontoschlüssels über den neuen Anker, Abschnitt 1 |
+
+Kleinere, offene Punkte: Ein System-Admin ohne Mitgliedschaft kann Tenant-Admins fremder Tenants deaktivieren, löschen oder entsperren, ohne dass die übrigen Tenant-Admins eine Mail erhalten (nur Audit-Log). `ITEM_EXISTS`/`FOLDER_EXISTS` verraten die Existenz zufälliger Kennungen auch über Tenant-Grenzen. Abteilungs-Manager können leere gesperrte Ordner löschen. Notfall-Schlüsselpakete eines Ordners werden ungeprüft übernommen (das erste gilt); ein Ordner-Manager könnte das Notfall-Backup seiner Ordner unbrauchbar machen.
 
 **Bewusste Entscheidungen (keine offenen Punkte):** Zwei-Faktor-Anmeldung bleibt freiwillig, auch für Administratoren. Der Notfallschlüssel bleibt ein Generalschlüssel: Wer Schlüsselblatt und Passphrase hält, kann alle freigegebenen Tresore lesen, einschließlich persönlicher.

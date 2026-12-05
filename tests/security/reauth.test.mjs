@@ -109,6 +109,9 @@ describe('Hinweise an den Kontoinhaber', () => {
   it('Anmeldung aus einem unbekannten Browser, nicht aus einem bekannten', async () => {
     const known = as('RV');
     await known.login(); // setzt das Gerätecookie
+    // Hat sich RV in einem früheren Test schon angemeldet, löst diese erste Anmeldung selbst eine Mail aus (im Hintergrund):
+    // abwarten, damit sie nicht in die folgende Prüfung fällt
+    await new Promise((d) => setTimeout(d, 1000));
     mail.state.mails.length = 0;
     const again = as('RV');
     again.jar = { ...known.jar };

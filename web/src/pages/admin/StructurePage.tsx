@@ -456,9 +456,12 @@ export function StructurePage() {
                         )}
                         {canManageFolder && (
                           <>
-                            <Button size="sm" variant="ghost" icon={<FolderPlus className="h-3.5 w-3.5" />} onClick={() => setEditing({ kind: 'folder', dept: d, parent: f })}>
-                              {t('structure.newSubfolder')}
-                            </Button>
+                            {/* Unterordner nur, wo man ihn selbst sehen darf: Wer ihn anlegt, kennt seinen Schlüssel */}
+                            {f.permissions.includes('vault.view') && (
+                              <Button size="sm" variant="ghost" icon={<FolderPlus className="h-3.5 w-3.5" />} onClick={() => setEditing({ kind: 'folder', dept: d, parent: f })}>
+                                {t('structure.newSubfolder')}
+                              </Button>
+                            )}
                             <Button size="sm" variant="ghost" icon={<Shield className="h-3.5 w-3.5" />} onClick={() => setEditing({ kind: 'perms', scopeType: 'FOLDER', id: f.id, title: `${d.name} / ${f.path}` })}>
                               {t('structure.permissions')}
                             </Button>

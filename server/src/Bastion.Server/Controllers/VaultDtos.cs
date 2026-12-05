@@ -94,6 +94,11 @@ public sealed class FolderKeyAttestDto
     [Items(0, 20_000)] public required List<FolderKeyAttestationDto> Attestations { get; init; }
     /// <summary>Vertrauensanker mit dem Vermerk, dass die Übernahme erfolgt ist (verschlüsselt mit dem AccountKey).</summary>
     [Enc(8192)] public required string Anchor { get; init; }
+    /// <summary>
+    /// Signatur des Kontoschlüssels über den neuen Anker (siehe <see cref="Services.AnchorProof"/>): Nur wer den privaten
+    /// Schlüssel entschlüsseln kann, ersetzt den Anker. Eine übernommene Sitzung allein reicht nicht.
+    /// </summary>
+    [B64(684, 684)] public required string AnchorSignature { get; init; }
 }
 
 public sealed class RecoveryGrantDto

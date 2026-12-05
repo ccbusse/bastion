@@ -79,6 +79,31 @@ public static class Endorsement
 /// Identisch zu web/src/lib/crypto/trust.ts. Maßgeblich ist die Prüfung im Browser des Empfängers (gegen seinen
 /// Vertrauensanker); der Server prüft nur zusätzlich, um fehlerhafte Daten früh abzuweisen.
 /// </summary>
+/// <summary>
+/// Nachweis für das Ersetzen des eigenen Vertrauensankers: RSA-PSS-Signatur des Kontoschlüssels über Tenant, Benutzer und
+/// SHA-256 des (verschlüsselten) neuen Ankers.
+/// </summary>
+public static class AnchorProof
+{
+    public static string Message(Guid tenantId, Guid userId, string anchor) =>
+        $"bastion:trust-anchor-update:v1|{tenantId}|{userId}|{CryptoUtil.Sha256Hex(Encoding.UTF8.GetBytes(anchor))}";
+
+    public static bool Verify(string? publicKeyB64, Guid tenantId, Guid userId, string anchor, string? signatureB64)
+    {
+        if (publicKeyB64 is null || signatureB64 is null) return false;
+        try
+        {
+            using var rsa = RSA.Create();
+            rsa.ImportSubjectPublicKeyInfo(Convert.FromBase64String(publicKeyB64), out _);
+            return rsa.VerifyData(Encoding.UTF8.GetBytes(Message(tenantId, userId, anchor)), Convert.FromBase64String(signatureB64), HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+        }
+        catch (Exception e) when (e is CryptographicException or FormatException)
+        {
+            return false;
+        }
+    }
+}
+
 public static class FolderKeyProof
 {
     public static string HashOf(string wrappedB64) => CryptoUtil.Sha256Hex(Convert.FromBase64String(wrappedB64));

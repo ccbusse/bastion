@@ -62,6 +62,10 @@ public sealed class KeysController(BastionDb db, PermissionService perms, AuditS
         var user = Auth.User;
         var tenant = user.Tenant;
         if (tenant?.SigningPublicKey is null) throw ApiException.BadRequest("TENANT_KEYS_NOT_INITIALIZED");
+        // Der Anker wird hier ersetzt (Vermerk der Übernahme). Das darf nur, wer den privaten Kontoschlüssel besitzt;
+        // sonst könnte eine übernommene Sitzung einen unbrauchbaren oder einen früheren Anker einsetzen.
+        if (!AnchorProof.Verify(user.PublicKey, tenant.Id, user.Id, body.Anchor, body.AnchorSignature))
+            throw ApiException.BadRequest("INVALID_ANCHOR_SIGNATURE");
         var folderIds = body.Attestations.Select(a => a.FolderId).Distinct().ToList();
         var rows = await db.FolderKeys.AsNoTracking()
             .Where(k => k.UserId == user.Id && k.Signature == null && folderIds.Contains(k.FolderId) && k.Folder.TenantId == tenant.Id)

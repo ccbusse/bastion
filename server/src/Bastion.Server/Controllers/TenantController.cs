@@ -35,10 +35,14 @@ public sealed class TenantController(BastionDb db, PermissionService perms, Audi
     public async Task<object> Update(TenantUpdateDto input)
     {
         var t = Auth.User.Tenant ?? throw ApiException.Forbidden();
-        (await perms.ForUser(Auth.User)).Require(P.SettingsManage);
+        var ctx = await perms.ForUser(Auth.User);
+        ctx.Require(P.SettingsManage);
         var name = input.Name?.Trim();
         var tenant = await db.Tenants.FirstAsync(x => x.Id == t.Id);
         var approvalTurnedOff = tenant.RequireJoinApproval && input.RequireJoinApproval == false;
+        var mfaTurnedOff = tenant.RequireMfa && input.RequireMfa == false;
+        // Schutzeinstellungen abschalten dürfen nur Tenant-Admins (Einschalten auch Einstellungsverwalter)
+        if ((approvalTurnedOff || mfaTurnedOff) && !ctx.IsTenantAdmin) throw ApiException.Forbidden("TENANT_ADMIN_REQUIRED");
         if (input.RequireMfa is { } mfa) tenant.RequireMfa = mfa;
         if (input.RequireJoinApproval is { } approval) tenant.RequireJoinApproval = approval;
         if (name is not null) tenant.Name = name;

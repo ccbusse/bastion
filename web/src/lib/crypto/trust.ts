@@ -155,6 +155,17 @@ export async function signFolderKey(signKey: CryptoKey, b: FolderKeyBinding, wra
 }
 
 /**
+ * Nachweis für das Ersetzen des eigenen Vertrauensankers (POST /keys/folders/attest): Signatur des Kontoschlüssels über
+ * Tenant, Benutzer und SHA-256 des versiegelten Ankers. Der Server ersetzt den Anker nur damit; eine übernommene Sitzung
+ * ohne Masterpasswort kann ihn so weder unbrauchbar machen noch auf einen früheren Stand zurücksetzen.
+ */
+export async function signAnchorUpdate(signKey: CryptoKey, tenantId: string, userId: string, sealedAnchor: string) {
+  if (!UUID.test(tenantId) || !UUID.test(userId)) throw new Error('INVALID_BINDING');
+  const message = utf8(`bastion:trust-anchor-update:v1|${tenantId}|${userId}|${await sha256Hex(utf8(sealedAnchor))}`);
+  return b64(new Uint8Array(await crypto.subtle.sign(PSS_SIGN, signKey, message)));
+}
+
+/**
  * Herkunftsnachweis prüfen. `secretHash`: SHA-256 des verpackten Geheim-Schlüssels bzw. – wurde er nachträglich
  * entfernt – der vom Server aufbewahrte Wert; null, wenn keiner signiert wurde.
  */

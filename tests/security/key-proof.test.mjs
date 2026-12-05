@@ -168,11 +168,12 @@ describe('Herkunftsnachweis für Ordnerschlüssel', () => {
     const tenantId = NT.info.tenant.id;
     const anchor = await C.sealAnchor(NT.keys.accountKeyRaw, tenantId, { ...(await anchorOf(NT)), folderKeyAuth: 1 });
     const self = { tenantId, folderId: f3, recipientId: U.NT.id, signerId: U.NT.id };
+    const anchorSignature = await C.signAnchorUpdate(NT.keys.signKey, tenantId, U.NT.id, anchor);
 
-    const wrong = await NT.post('/keys/folders/attest', { attestations: [{ folderId: f3, signature: await C.signFolderKey(NT.keys.signKey, { ...self, folderId: t1.f1 }, legacy.wrappedKey, legacy.wrappedSecretKey) }], anchor });
+    const wrong = await NT.post('/keys/folders/attest', { attestations: [{ folderId: f3, signature: await C.signFolderKey(NT.keys.signKey, { ...self, folderId: t1.f1 }, legacy.wrappedKey, legacy.wrappedSecretKey) }], anchor, anchorSignature });
     assert.equal(wrong.status, 400);
 
-    const done = await NT.post('/keys/folders/attest', { attestations: [{ folderId: f3, signature: await C.signFolderKey(NT.keys.signKey, self, legacy.wrappedKey, legacy.wrappedSecretKey) }], anchor });
+    const done = await NT.post('/keys/folders/attest', { attestations: [{ folderId: f3, signature: await C.signFolderKey(NT.keys.signKey, self, legacy.wrappedKey, legacy.wrappedSecretKey) }], anchor, anchorSignature });
     assert.equal(done.status, 200, JSON.stringify(done.data));
     assert.equal(done.data.attested, 1);
     const attested = await folderKeyPackage(NT, f3);
@@ -184,6 +185,7 @@ describe('Herkunftsnachweis für Ordnerschlüssel', () => {
     const again = await NT.post('/keys/folders/attest', {
       attestations: [{ folderId: t1.f1, signature: await C.signFolderKey(NT.keys.signKey, { ...self, folderId: t1.f1 }, f1.wrappedKey, f1.wrappedSecretKey) }],
       anchor,
+      anchorSignature,
     });
     assert.equal(again.data.attested, 0);
     assert.equal((await folderKeyPackage(NT, t1.f1)).signer.userId, U.A.id);

@@ -11,6 +11,7 @@ import {
   recoveryVerifier,
   sealAnchor,
   signEndorsement,
+  signAnchorUpdate,
   signFolderKey,
   TenantAnchor,
   verifyEndorsement,
@@ -156,7 +157,8 @@ async function attestLegacyFolderKeys(info: SessionInfo, keys: VaultKeys, anchor
     })),
   );
   const next: TenantAnchor = { ...anchor, folderKeyAuth: 1 };
-  await post('/keys/folders/attest', { attestations, anchor: await sealAnchor(keys.accountKeyRaw, tenantId, next) });
+  const sealed = await sealAnchor(keys.accountKeyRaw, tenantId, next);
+  await post('/keys/folders/attest', { attestations, anchor: sealed, anchorSignature: await signAnchorUpdate(keys.signKey, tenantId, me, sealed) });
   rememberMigrated(info);
   rememberAnchor(info, keys, next);
   return next;
