@@ -7,6 +7,8 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+## [2.13.1] – 2026-12-05
+
 ### Sicherheit
 Behebung der Lücken aus dem Penetrationstest vom 2026-12-05 (Übersicht in docs/SECURITY.md, Abschnitt 9):
 - P-01: Einen Ordner kann nur noch anlegen, wer ihn anschließend selbst sehen darf. Bisher konnte z. B. ein Abteilungs-Manager einen Unterordner in einem gesperrten Ordner anlegen; da sein Browser den Schlüssel erzeugt, kannte er ihn und hätte alles entschlüsseln können, was Berechtigte dort speichern. Gesperrte Ordner ohne eigene Zuweisung legen jetzt Tenant-Admins an; Strukturverwalter ohne Tresorrechte legen keine Ordner mehr an. Die Schaltfläche *Neuer Unterordner* erscheint nur noch, wo das möglich ist.
