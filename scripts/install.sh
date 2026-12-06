@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bastion installieren: Compose-Datei und Vorlage laden, Geheimnisse erzeugen, optional den Backup-Schlüssel anlegen, starten.
 #
-#   curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/install.sh | bash
+#   Vor dem Ausführen Prüfsummen und Signatur (cosign) prüfen – Anleitung siehe README / OPERATIONS.de.md.
 #
 # Fragt nach Domain und Ports (ohne Terminal: Standardwerte). Ohne Rückfragen, z. B. für Automatisierung:
 #   BASTION_DOMAIN=vault.firma.de BASTION_BACKUP_KEY=ja bash install.sh
@@ -46,14 +46,17 @@ ask() { # ask VARIABLE "Frage" Standardwert
   fi
 }
 
-rand_b64() { if command -v openssl >/dev/null; then openssl rand -base64 "$1"; else head -c "$1" /dev/urandom | base64 | tr -d '\n'; fi; }
+rand_b64() { if command -v openssl >/dev/null; then openssl rand -base64 "$1" | tr -d '\n'; else head -c "$1" /dev/urandom | base64 | tr -d '\n'; fi; }
 rand_hex() { if command -v openssl >/dev/null; then openssl rand -hex "$1"; else od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; fi; }
 
-# Wert in .env setzen (vorhandene Zeile ersetzen, sonst anhängen); awk statt sed, weil Base64 "/" und "+" enthält
+# Wert in .env setzen (vorhandene Zeile ersetzen, sonst anhängen); Übergabe über ENVIRON vermeidet Backslash-Interpretation
 set_env() {
   local key=$1 value=$2 tmp
   tmp=$(mktemp .env.XXXXXX)
-  awk -v k="$key" -v v="$value" 'BEGIN { done = 0 } $0 ~ "^" k "=" { print k "=" v; done = 1; next } { print } END { if (!done) print k "=" v }' .env >"$tmp"
+  if ! K="$key" V="$value" awk 'BEGIN { k = ENVIRON["K"]; v = ENVIRON["V"]; done = 0 } index($0, k "=") == 1 { print k "=" v; done = 1; next } { print } END { if (!done) print k "=" v }' .env >"$tmp"; then
+    rm -f "$tmp"
+    fail "Konnte $key nicht in .env schreiben."
+  fi
   mv "$tmp" .env
 }
 
@@ -97,10 +100,14 @@ verify_release() { # verify_release VERZEICHNIS DATEI… (die Dateien liegen unt
       --certificate-oidc-issuer "$SIG_ISSUER" "$dir/SHA256SUMS" >/dev/null 2>&1 \
       || fail "Signatur der Prüfsummen ungültig: Die Dateien stammen nicht vom Release-Workflow von Bastion."
     if [ -f "$dir/compose.yml" ]; then
-      for ref in $(grep -oE 'ghcr\.io/[a-z0-9./-]+:[0-9.]+@sha256:[0-9a-f]{64}' "$dir/compose.yml" | sort -u); do
+      local verified=0
+      while IFS= read -r ref; do
+        [ -n "$ref" ] || continue
         cosign verify "$ref" --certificate-identity-regexp "$SIG_IDENTITY" --certificate-oidc-issuer "$SIG_ISSUER" >/dev/null 2>&1 \
           || fail "Signatur des Images $ref ungültig."
-      done
+        verified=$((verified + 1))
+      done < <(grep -oE 'ghcr\.io/[a-z0-9./-]+:[0-9A-Za-z._-]+@sha256:[0-9a-f]{64}' "$dir/compose.yml" | sort -u || true)
+      [ "$verified" -gt 0 ] || fail "Keine per Digest festgelegten Bastion-Images in compose.yml gefunden."
     fi
     info "Signaturen von Prüfsummen und Images ok (cosign)."
   elif is_yes "${BASTION_ALLOW_UNSIGNED:-}"; then
@@ -140,7 +147,8 @@ ask BASTION_DOMAIN "Domain (z. B. vault.firma.de; localhost zum Ausprobieren)" l
 [[ $BASTION_DOMAIN =~ ^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$ ]] || fail "Ungültige Domain: $BASTION_DOMAIN"
 ask HTTPS_PORT "HTTPS-Port" 443
 ask HTTP_PORT "HTTP-Port (Weiterleitung und Let's Encrypt)" 80
-[[ $HTTPS_PORT =~ ^[0-9]+$ && $HTTP_PORT =~ ^[0-9]+$ ]] || fail "Ports müssen Zahlen sein."
+[[ $HTTPS_PORT =~ ^[0-9]+$ && $HTTP_PORT =~ ^[0-9]+$ ]] && [ "$HTTPS_PORT" -ge 1 ] && [ "$HTTPS_PORT" -le 65535 ] && [ "$HTTP_PORT" -ge 1 ] && [ "$HTTP_PORT" -le 65535 ] \
+  || fail "Ports müssen Zahlen zwischen 1 und 65535 sein."
 ask BASTION_PROXY "Steht ein Proxy davor, der HTTPS annimmt (z. B. HAProxy auf pfSense)? (ja/nein)" nein
 PROXY=
 if [[ $(printf %s "$BASTION_PROXY" | tr "[:upper:]" "[:lower:]") =~ ^(j|ja|y|yes)$ ]]; then
@@ -194,7 +202,11 @@ info ".env mit zufälligen Geheimnissen angelegt."
 KEYFILE=
 if [[ $(printf %s "$BASTION_BACKUP_KEY" | tr "[:upper:]" "[:lower:]") =~ ^(j|ja|y|yes)$ ]]; then
   info "Erzeuge das Schlüsselpaar für das Datenbank-Backup …"
-  docker compose run --rm --no-deps -T backup keygen >bastion-backup-key.txt 2>/dev/null || fail "Schlüssel konnte nicht erzeugt werden (docker compose run --rm backup keygen)."
+  if ! docker compose run --rm --no-deps -T backup keygen >bastion-backup-key.txt.tmp; then
+    rm -f bastion-backup-key.txt.tmp
+    fail "Schlüssel konnte nicht erzeugt werden (docker compose run --rm backup keygen)."
+  fi
+  mv bastion-backup-key.txt.tmp bastion-backup-key.txt
   chmod 600 bastion-backup-key.txt
   RECIPIENT=$(grep -o 'age1[0-9a-z]*' bastion-backup-key.txt | head -1)
   [ -n "$RECIPIENT" ] || fail "Kein öffentlicher Schlüssel in bastion-backup-key.txt."

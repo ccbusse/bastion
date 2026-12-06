@@ -79,6 +79,7 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
                     itemCount = fp.Contains(P.VaultView) ? countMap.GetValueOrDefault(o.F.Id) : (int?)null,
                     // Nur für Manager des Ordners relevant: sie können den Schlüssel erneuern
                     keyRotationRecommended = fp.Contains(P.VaultManage) && o.F.KeyRotationRecommended,
+                    keyVersion = o.F.KeyVersion,
                 };
             }).ToList();
             // Sichtbar sind berechtigte Ordner und – nur mit Namen – deren übergeordnete Ordner, damit der Baum vollständig bleibt
@@ -305,6 +306,8 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
         var myEndorsement = await db.KeyEndorsements.AsNoTracking().Where(e => e.TenantId == tenantId && e.UserId == me).Select(e => e.Signature).FirstOrDefaultAsync();
         await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
+            // Ordnerzeile exklusiv sperren, damit parallele Schreibvorgänge keine Einträge mit dem alten Schlüssel ablegen
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM folders WHERE id = {folder.Id} FOR UPDATE");
             // Alle Einträge müssen in derselben Revision neu verschlüsselt vorliegen, sonst wiederholt der Client später
             await AssertAllItems(folder.Id, input.Items.Select(i => (i.Id, i.Revision)));
             var now = DateTime.UtcNow;
@@ -318,7 +321,10 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
                 if (count == 0) throw ApiException.Conflict("REVISION_CONFLICT");
             }
             var upgraded = await db.Folders.Where(f => f.Id == folder.Id && !f.SecretKeyed)
-                .ExecuteUpdateAsync(u => u.SetProperty(f => f.SecretKeyed, true).SetProperty(f => f.UpdatedAt, now));
+                .ExecuteUpdateAsync(u => u
+                    .SetProperty(f => f.SecretKeyed, true)
+                    .SetProperty(f => f.KeyVersion, f => f.KeyVersion + 1)
+                    .SetProperty(f => f.UpdatedAt, now));
             if (upgraded == 0) throw ApiException.Conflict("ALREADY_SECRET_KEYED");
             // Bisherige Schlüssel für Geheimteile verwerfen; Berechtigte mit "reveal" erhalten den neuen über die Schlüsselverteilung
             var others = await db.FolderKeys.Where(k => k.FolderId == folder.Id && k.Id != own.Id && k.WrappedSecretKey != null).Select(k => k.Id).ToListAsync();
@@ -369,6 +375,8 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
 
         await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
+            // Ordnerzeile exklusiv sperren, damit parallele Schreibvorgänge keine Einträge mit dem alten Schlüssel ablegen
+            await db.Database.ExecuteSqlAsync($"SELECT 1 FROM folders WHERE id = {folder.Id} FOR UPDATE");
             // Alle Einträge müssen in ihrer aktuellen Revision neu verschlüsselt vorliegen
             await AssertAllItems(folder.Id, input.Items.Select(i => (i.Id, i.Revision)));
             var now = DateTime.UtcNow;
@@ -384,9 +392,12 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
             }
             await db.FolderKeys.Where(k => k.FolderId == folder.Id).ExecuteDeleteAsync();
             db.FolderKeys.AddRange(keys);
-            folder.SecretKeyed = true;
-            folder.KeyRotationRecommended = false;
             await db.SaveChangesAsync();
+            await db.Folders.Where(f => f.Id == folder.Id).ExecuteUpdateAsync(u => u
+                .SetProperty(f => f.SecretKeyed, true)
+                .SetProperty(f => f.KeyRotationRecommended, false)
+                .SetProperty(f => f.KeyVersion, f => f.KeyVersion + 1)
+                .SetProperty(f => f.UpdatedAt, now));
             // Notfall-Schlüsselpakete enthalten den alten Schlüssel; der Browser eines Schlüsselhalters erstellt sie neu
             await db.EmergencyFolderKeys.Where(k => k.FolderId == folder.Id).ExecuteDeleteAsync();
             await tx.CommitAsync();

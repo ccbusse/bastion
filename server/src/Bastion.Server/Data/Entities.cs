@@ -163,6 +163,8 @@ public class Folder
     public bool SecretKeyed { get; set; }
     /// <summary>Jemandem wurde der Schlüssel entzogen: Erneuerung empfohlen.</summary>
     public bool KeyRotationRecommended { get; set; }
+    /// <summary>Schlüsselgeneration des Ordners; steigt bei jeder Erneuerung und bei Umstellung auf eigenen Geheim-Schlüssel.</summary>
+    public long KeyVersion { get; set; } = 1;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

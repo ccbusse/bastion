@@ -27,7 +27,7 @@ public sealed class KeysController(BastionDb db, PermissionService perms, AuditS
         var userId = Auth.User.Id;
         var rows = await db.FolderKeys.AsNoTracking()
             .Where(k => k.UserId == userId)
-            .Select(k => new { k.FolderId, k.WrappedKey, k.WrappedSecretKey, k.Folder.SecretKeyed, k.Folder.TenantId, k.SignerId, k.SignerPublicKey, k.SignerEndorsement, k.Signature, k.StrippedSecretHash })
+            .Select(k => new { k.FolderId, k.WrappedKey, k.WrappedSecretKey, k.Folder.SecretKeyed, k.Folder.KeyVersion, k.Folder.TenantId, k.SignerId, k.SignerPublicKey, k.SignerEndorsement, k.Signature, k.StrippedSecretHash })
             .ToListAsync();
         // Absender, die beim Verpacken noch nicht beglaubigt waren: ihre inzwischen erteilte Beglaubigung nachreichen
         var late = rows.Where(r => r.SignerId is not null && r.SignerId != userId && r.SignerEndorsement is null).Select(r => r.SignerId!.Value).Distinct().ToList();
@@ -42,6 +42,7 @@ public sealed class KeysController(BastionDb db, PermissionService perms, AuditS
             wrappedKey = r.WrappedKey,
             wrappedSecretKey = r.WrappedSecretKey,
             secretKeyed = r.SecretKeyed,
+            keyVersion = r.KeyVersion,
             tenantId = r.TenantId,
             signature = r.Signature,
             signer = r.SignerId is { } sid
@@ -161,7 +162,10 @@ public sealed class KeysController(BastionDb db, PermissionService perms, AuditS
         var user = Auth.User;
         var tenantId = user.TenantId ?? throw ApiException.Forbidden();
         var ctx = await perms.ForUser(user);
-        var folderIds = body.Grants.Select(g => g.FolderId).Distinct().ToList();
+        var folderIds = body.Grants.Select(g => g.FolderId).Distinct().OrderBy(id => id).ToArray();
+        // Ordnerzeilen geteilt sperren, damit keine abgelösten Schlüssel parallel zu einer Rotation verteilt werden
+        if (folderIds.Length > 0)
+            await db.Database.ExecuteSqlAsync($"SELECT id FROM folders WHERE id = ANY({folderIds}) ORDER BY id FOR SHARE");
         var myKeys = await db.FolderKeys.AsNoTracking().Include(k => k.Folder)
             .Where(k => k.UserId == user.Id && folderIds.Contains(k.FolderId) && k.Folder.TenantId == tenantId).ToListAsync();
         var mineByFolder = myKeys.ToDictionary(k => k.FolderId);
@@ -182,6 +186,7 @@ public sealed class KeysController(BastionDb db, PermissionService perms, AuditS
         {
             if (!contexts.TryGetValue(g.UserId, out var c) || !endorsed.ContainsKey(g.UserId)) continue;
             var mine = mineByFolder[g.FolderId];
+            if (g.KeyVersion is { } v && mine.Folder.KeyVersion != v) throw ApiException.Conflict("FOLDER_KEY_CHANGED");
             var folderRef = PermissionService.Ref(mine.Folder);
             if (g.WrappedKey is null || !c.CanFolder(folderRef, P.VaultView)) continue;
             var secretAllowed = g.WrappedSecretKey is not null && mine.Folder.SecretKeyed && mine.WrappedSecretKey is not null && c.CanFolder(folderRef, P.VaultReveal);

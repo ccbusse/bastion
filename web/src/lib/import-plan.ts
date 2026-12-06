@@ -4,7 +4,7 @@ import { uuid } from './crypto/encoding';
 import { encryptItem, ItemKeys, splitFields } from './items';
 import type { ImportedItem } from './transfer';
 import type { SessionInfo, StructureInfo } from './types';
-import { createFolderKeys, itemKeysFor, loadFolderKeys } from '../state/vault';
+import { createFolderKeys, folderKeyVersion, itemKeysFor, loadFolderKeys, withFreshFolderKeys } from '../state/vault';
 
 /**
  * Import mit Ordnerstruktur:
@@ -158,14 +158,14 @@ export async function runStructuredImport(plan: ImportPlan, info: SessionInfo, k
   // Ordnerschlüssel: vorhandene aus dem Cache, neue lokal erzeugt
   await loadFolderKeys(info, keys);
   const folderIds = new Map<string, string>();
-  const folderKeys = new Map<string, ItemKeys>();
+  const folderKeys = new Map<string, { itemKeys: ItemKeys; keyVersion?: number; existing: boolean }>();
   for (const f of plan.folders) {
     const label = `${f.dept} / ${f.segments.join(' / ')}`;
     if (f.existingId) {
       folderIds.set(f.key, f.existingId);
       if (f.count > 0) {
         try {
-          folderKeys.set(f.key, itemKeysFor(keys, f.existingId));
+          folderKeys.set(f.key, { itemKeys: itemKeysFor(keys, f.existingId), keyVersion: folderKeyVersion(keys, f.existingId), existing: true });
         } catch {
           throw new ImportError('IMPORT_FOLDER_NO_KEY', label);
         }
@@ -189,7 +189,7 @@ export async function runStructuredImport(plan: ImportPlan, info: SessionInfo, k
       keys: wrapped,
     });
     folderIds.set(f.key, created.id);
-    folderKeys.set(f.key, itemKeys);
+    folderKeys.set(f.key, { itemKeys, keyVersion: 1, existing: false });
     createdFolders++;
     onProgress({ phase: 'structure', done: ++done, total });
   }
@@ -198,14 +198,21 @@ export async function runStructuredImport(plan: ImportPlan, info: SessionInfo, k
   const items = plan.placements;
   onProgress({ phase: 'items', done: 0, total: items.length });
   for (let i = 0; i < items.length; i += 500) {
-    const batch = await Promise.all(
-      items.slice(i, i + 500).map(async ({ item, folderKey: fk }) => {
-        const id = uuid();
-        const { overview, secret } = splitFields(item.type, item.name, item.values);
-        return { id, type: item.type, folderId: folderIds.get(fk)!, ...(await encryptItem(folderKeys.get(fk)!, id, overview, secret)) };
-      }),
-    );
-    imported += (await post<{ created: number }>('/items/bulk', { items: batch })).created;
+    const slice = items.slice(i, i + 500).map((p) => ({ ...p, id: uuid() }));
+    const created = await withFreshFolderKeys(info, keys, async () => {
+      const batch = await Promise.all(
+        slice.map(async ({ id, item, folderKey: fk }) => {
+          const fid = folderIds.get(fk)!;
+          const entry = folderKeys.get(fk)!;
+          const itemKeys = entry.existing ? itemKeysFor(keys, fid) : entry.itemKeys;
+          const keyVersion = entry.existing ? folderKeyVersion(keys, fid) : entry.keyVersion;
+          const { overview, secret } = splitFields(item.type, item.name, item.values);
+          return { id, type: item.type, folderId: fid, ...(keyVersion !== undefined ? { keyVersion } : {}), ...(await encryptItem(itemKeys, id, overview, secret)) };
+        }),
+      );
+      return (await post<{ created: number }>('/items/bulk', { items: batch })).created;
+    });
+    imported += created;
     onProgress({ phase: 'items', done: Math.min(i + 500, items.length), total: items.length });
   }
   return { imported, createdDepartments, createdFolders };

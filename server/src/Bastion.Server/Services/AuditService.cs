@@ -189,29 +189,59 @@ public sealed class AuditService(IDbContextFactory<BastionDb> dbFactory, Bastion
         return row is null ? null : new AuditHead(row.Id.ToString(CultureInfo.InvariantCulture), row.Hash, Iso(row.CreatedAt));
     }
 
+    /// <summary>Zustand der Audit-Grundlinie für ältere Einträge ohne HMAC.</summary>
+    internal enum BaselineState { Missing, Invalid, Valid }
+
+    internal sealed record BaselineInfo(BaselineState State, int LegacyMax = 0);
+
+    internal static BaselineInfo ParseBaseline(string? raw, CryptoUtil crypto)
+    {
+        if (raw is null) return new BaselineInfo(BaselineState.Missing);
+        JsonNode? parsed;
+        try { parsed = Json.Parse(raw); }
+        catch (System.Text.Json.JsonException) { return new BaselineInfo(BaselineState.Invalid); }
+        if (parsed is not JsonObject v) return new BaselineInfo(BaselineState.Invalid);
+        if (v["legacyMax"] is not JsonValue lm || !lm.TryGetValue<int>(out var legacyMax) || legacyMax < 0) return new BaselineInfo(BaselineState.Invalid);
+        if (v["mac"] is not JsonValue mv || !mv.TryGetValue<string>(out var mac)) return new BaselineInfo(BaselineState.Invalid);
+        return CryptoUtil.SafeEqual(mac, crypto.AuditMac($"bastion:audit-baseline:v1:{legacyMax}"))
+            ? new BaselineInfo(BaselineState.Valid, legacyMax)
+            : new BaselineInfo(BaselineState.Invalid);
+    }
+
+    internal static string? EvaluateBaseline(BaselineInfo baseline, int legacy) => baseline.State switch
+    {
+        BaselineState.Invalid => "BASELINE_INVALID",
+        BaselineState.Missing when legacy > 0 => "BASELINE_MISSING",
+        BaselineState.Valid when legacy > baseline.LegacyMax => "LEGACY_ABOVE_BASELINE",
+        _ => null,
+    };
+
     /// <summary>
     /// Grundlinie der ungeschlüsselten Alt-Einträge, einmalig festgehalten und mit APP_SECRET signiert. In einer neu
     /// angelegten Datenbank ist sie 0: Wer mit Datenbankzugriff Einträge ohne HMAC einschleust, überschreitet sie.
+    /// Liegen ohne Grundlinie bereits Einträge ohne HMAC vor, wird sie nicht automatisch neu signiert.
     /// </summary>
     public async Task EnsureBaseline()
     {
         if (await db.SystemSettings.AnyAsync(s => s.Key == BaselineKey)) return;
-        var legacyMax = await db.AuditLogs.CountAsync(a => !a.Hash.StartsWith(HmacPrefix));
+        var legacy = await db.AuditLogs.CountAsync(a => !a.Hash.StartsWith(HmacPrefix));
+        if (legacy > 0)
+        {
+            logger.LogCritical("Audit-Grundlinie fehlt, obwohl {Count} Einträge ohne HMAC vorliegen; Grundlinie wird nicht automatisch angelegt.", legacy);
+            return;
+        }
         db.SystemSettings.Add(new SystemSetting
         {
             Key = BaselineKey,
-            Value = Json.Serialize(new { legacyMax, mac = crypto.AuditMac($"bastion:audit-baseline:v1:{legacyMax}") }),
+            Value = Json.Serialize(new { legacyMax = 0, mac = crypto.AuditMac("bastion:audit-baseline:v1:0") }),
         });
         try { await db.SaveChangesAsync(); } catch (DbUpdateException) { /* parallel angelegt */ }
     }
 
-    private async Task<(int LegacyMax, bool Valid)?> Baseline()
+    private async Task<BaselineInfo> Baseline()
     {
         var row = await db.SystemSettings.AsNoTracking().FirstOrDefaultAsync(s => s.Key == BaselineKey);
-        if (Json.Parse(row?.Value) is not JsonObject v) return null;
-        if (v["legacyMax"] is not JsonValue lm || !lm.TryGetValue<int>(out var legacyMax)) return null;
-        if (v["mac"] is not JsonValue mv || !mv.TryGetValue<string>(out var mac)) return null;
-        return (legacyMax, CryptoUtil.SafeEqual(mac, crypto.AuditMac($"bastion:audit-baseline:v1:{legacyMax}")));
+        return ParseBaseline(row?.Value, crypto);
     }
 
     /// <summary>
@@ -224,9 +254,8 @@ public sealed class AuditService(IDbContextFactory<BastionDb> dbFactory, Bastion
         var (ok, chk, legacy, brokenAt) = await WalkChain();
         var head = await Head();
         if (!ok) return new ChainResult(false, chk, legacy, brokenAt, "CHAIN_BROKEN", head, null);
-        var b = await Baseline();
-        if (b is { Valid: false }) return new ChainResult(false, chk, legacy, null, "BASELINE_INVALID", head, null);
-        if (b is { } bb && legacy > bb.LegacyMax) return new ChainResult(false, chk, legacy, null, "LEGACY_ABOVE_BASELINE", head, null);
+        if (EvaluateBaseline(await Baseline(), legacy) is { } reason)
+            return new ChainResult(false, chk, legacy, null, reason, head, null);
         if (anchorId is not null && anchorHash is not null)
         {
             string? hash = null;

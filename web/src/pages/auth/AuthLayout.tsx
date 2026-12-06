@@ -132,7 +132,7 @@ export function AuthLayout({ title, subtitle, children, wide }: { title: ReactNo
           ))}
         </ul>
         <p className="text-center text-[11px] text-brand-400">
-          Bastion v{__APP_VERSION__} · {t('app.tagline')}
+          Bastion · {t('app.tagline')}
         </p>
       </footer>
     </div>

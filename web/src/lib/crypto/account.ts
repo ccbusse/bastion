@@ -170,7 +170,7 @@ export async function createTenantRecovery(tenantId: string, userId: string, key
     signingPublicKey: signing.signingPublicKey,
     protectedSigningPrivateKey: signing.protectedSigningPrivateKey,
     endorsement: await signEndorsement(signing.signingKey, tenantId, userId, keys.publicKey),
-    trustAnchor: await sealAnchor(keys.accountKeyRaw, tenantId, { signingPublicKey: signing.signingPublicKey, recoveryPublicKey: rsa.publicKey }),
+    trustAnchor: await sealAnchor(keys.accountKeyRaw, tenantId, { signingPublicKey: signing.signingPublicKey, recoveryPublicKey: rsa.publicKey, folderKeyAuth: 1 }),
   };
   wipe(rsa.pkcs8, adminWrapKeyRaw);
   return result;

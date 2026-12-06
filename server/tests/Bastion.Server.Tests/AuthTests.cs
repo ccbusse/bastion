@@ -193,18 +193,42 @@ public class NetGuardTests
 
     [Theory]
     [InlineData("::1", true)]
+    [InlineData("::1%1", true)]
     [InlineData("::", true)]
+    [InlineData("::%1", true)]
+    [InlineData("::127.0.0.1", true)]
     [InlineData("fe80::1", true)]
+    [InlineData("fec0::1", true)]
     [InlineData("ff02::1", true)]
+    [InlineData("100::1", true)]
+    [InlineData("fd00:ec2::254", true)]
     [InlineData("::ffff:127.0.0.1", true)]
+    [InlineData("64:ff9b::127.0.0.1", true)]
+    [InlineData("64:ff9b::169.254.169.254", true)]
+    [InlineData("64:ff9b::93.184.216.34", false)]
+    [InlineData("64:ff9b:1::1", true)]
+    [InlineData("2002:7f00:0001::1", true)]
+    [InlineData("2002:a9fe:a9fe::1", true)]
+    [InlineData("2002:5db8:d822::1", false)]
     [InlineData("2001:db8::1", false)]
-    public void Ipv6(string ip, bool blocked) => Assert.Equal(blocked, NetGuard.BlockedV6(IPAddress.Parse(ip), NoOwnNets));
+    [InlineData("fd12:9999::1", false)]
+    public void Ipv6(string ip, bool blocked) => Assert.Equal(blocked, NetGuard.BlockedV6(IPAddress.Parse(ip), NoOwnNets, []));
+
+    [Fact]
+    public void Blocks_own_ipv6_container_networks()
+    {
+        (byte[], int)[] ownV6 = [(IPAddress.Parse("fd12:3456:789a::1").GetAddressBytes(), 48)];
+        Assert.True(NetGuard.BlockedV6(IPAddress.Parse("fd12:3456:789a:1::5"), NoOwnNets, ownV6));
+        Assert.False(NetGuard.BlockedV6(IPAddress.Parse("fd12:3456:789b::5"), NoOwnNets, ownV6));
+    }
 
     [Theory]
     [InlineData("localhost")]
     [InlineData("LOCALHOST.")]
     [InlineData("db.localhost")]
     [InlineData("[::1]")]
+    [InlineData("[::1%1]")]
+    [InlineData("::1%1")]
     [InlineData("127.0.0.53")]
     public async Task Rejects_local_names(string host) =>
         await Assert.ThrowsAsync<BlockedDestinationException>(() => NetGuard.AssertAllowedHost(host));
@@ -279,5 +303,68 @@ public class ValidationTests
         Assert.False(a.IsValid("kein-at.example"));
         Assert.False(a.IsValid(new string('a', 250) + "@x.de"));
         Assert.Equal("max@example.test", Normalize.Email(" Max@Example.test "));
+    }
+}
+
+public class AuditBaselineTests
+{
+    private static readonly CryptoUtil Crypto = new(CryptoTests.Config());
+
+    [Fact]
+    public void Missing_baseline_fails_when_legacy_entries_exist()
+    {
+        var missing = Services.AuditService.ParseBaseline(null, Crypto);
+        Assert.Equal(Services.AuditService.BaselineState.Missing, missing.State);
+        Assert.Null(Services.AuditService.EvaluateBaseline(missing, 0));
+        Assert.Equal("BASELINE_MISSING", Services.AuditService.EvaluateBaseline(missing, 1));
+    }
+
+    [Theory]
+    [InlineData("not-json")]
+    [InlineData("{}")]
+    [InlineData("""{"legacyMax":-1,"mac":"x"}""")]
+    [InlineData("""{"legacyMax":0,"mac":"wrong"}""")]
+    public void Malformed_or_tampered_baseline_is_invalid(string raw)
+    {
+        var parsed = Services.AuditService.ParseBaseline(raw, Crypto);
+        Assert.Equal(Services.AuditService.BaselineState.Invalid, parsed.State);
+        Assert.Equal("BASELINE_INVALID", Services.AuditService.EvaluateBaseline(parsed, 0));
+    }
+
+    [Fact]
+    public void Valid_baseline_enforces_upper_bound()
+    {
+        var mac = Crypto.AuditMac("bastion:audit-baseline:v1:2");
+        var parsed = Services.AuditService.ParseBaseline($$"""{"legacyMax":2,"mac":"{{mac}}"}""", Crypto);
+        Assert.Equal(Services.AuditService.BaselineState.Valid, parsed.State);
+        Assert.Equal(2, parsed.LegacyMax);
+        Assert.Null(Services.AuditService.EvaluateBaseline(parsed, 0));
+        Assert.Null(Services.AuditService.EvaluateBaseline(parsed, 2));
+        Assert.Equal("LEGACY_ABOVE_BASELINE", Services.AuditService.EvaluateBaseline(parsed, 3));
+    }
+}
+
+public class EmergencyTargetConfigTests
+{
+    [Fact]
+    public void Sftp_destination_binds_secrets_to_host_key()
+    {
+        var a = new Emergency.SftpTargetConfig("backup.example.test", 22, "u1", "bastion", "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+        var same = new Emergency.SftpTargetConfig("backup.example.test", 22, "u1", "other-dir", "SHA256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+        var changedKey = new Emergency.SftpTargetConfig("backup.example.test", 22, "u1", "bastion", "SHA256:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB");
+
+        Assert.True(Emergency.TargetSchemas.SameDestination(Data.EmergencyTargetType.SFTP, a.ToJson().ToJsonString(), same));
+        Assert.False(Emergency.TargetSchemas.SameDestination(Data.EmergencyTargetType.SFTP, a.ToJson().ToJsonString(), changedKey));
+    }
+
+    [Fact]
+    public void Rejects_control_characters_in_smb_and_userinfo_in_webdav()
+    {
+        Assert.Throws<ApiException>(() => Emergency.TargetSchemas.ParseConfig(
+            Data.EmergencyTargetType.SMB,
+            System.Text.Json.Nodes.JsonNode.Parse("""{"host":"nas.local","share":"backups","path":"sub\ndir","username":"u"}""")));
+        Assert.Throws<ApiException>(() => Emergency.TargetSchemas.ParseConfig(
+            Data.EmergencyTargetType.WEBDAV,
+            System.Text.Json.Nodes.JsonNode.Parse("""{"url":"https://user:pass@dav.example.test/files/","username":"u"}""")));
     }
 }

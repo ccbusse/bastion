@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bastion aktualisieren: compose.yml dieses Releases laden und prüfen, Backup erstellen, neue Images laden und starten.
 #
-#   cd bastion && curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/update.sh | bash
+#   Vor dem Ausführen Prüfsummen und Signatur (cosign) prüfen – Anleitung siehe README / OPERATIONS.de.md.
 #
 # Vorher im Changelog die Abschnitte aller Versionen seit der installierten lesen, besonders "Hinweise zum Update".
 # Die Images stehen per Digest in compose.yml; BASTION_VERSION in .env wird nicht mehr verwendet.
@@ -61,10 +61,14 @@ verify_release() { # verify_release VERZEICHNIS DATEI… (die Dateien liegen unt
       --certificate-oidc-issuer "$SIG_ISSUER" "$dir/SHA256SUMS" >/dev/null 2>&1 \
       || fail "Signatur der Prüfsummen ungültig: Die Dateien stammen nicht vom Release-Workflow von Bastion."
     if [ -f "$dir/compose.yml" ]; then
-      for ref in $(grep -oE 'ghcr\.io/[a-z0-9./-]+:[0-9.]+@sha256:[0-9a-f]{64}' "$dir/compose.yml" | sort -u); do
+      local verified=0
+      while IFS= read -r ref; do
+        [ -n "$ref" ] || continue
         cosign verify "$ref" --certificate-identity-regexp "$SIG_IDENTITY" --certificate-oidc-issuer "$SIG_ISSUER" >/dev/null 2>&1 \
           || fail "Signatur des Images $ref ungültig."
-      done
+        verified=$((verified + 1))
+      done < <(grep -oE 'ghcr\.io/[a-z0-9./-]+:[0-9A-Za-z._-]+@sha256:[0-9a-f]{64}' "$dir/compose.yml" | sort -u || true)
+      [ "$verified" -gt 0 ] || fail "Keine per Digest festgelegten Bastion-Images in compose.yml gefunden."
     fi
     info "Signaturen von Prüfsummen und Images ok (cosign)."
   elif is_yes "${BASTION_ALLOW_UNSIGNED:-}"; then
@@ -100,7 +104,7 @@ info "Neu:    $(image_of "$DL/compose.yml")"
 # ---------- Backup ----------
 if is_yes "${BASTION_SKIP_BACKUP:-}"; then
   info "WARNUNG: Kein Backup vor dem Update (BASTION_SKIP_BACKUP)."
-elif grep -qE '^BACKUP_AGE_RECIPIENTS=age1' .env && docker compose ps --status running --services 2>/dev/null | grep -qx backup; then
+elif grep -qE '^BACKUP_AGE_RECIPIENTS=["'\'']?age1' .env && docker compose ps --status running --services 2>/dev/null | grep -qx backup; then
   info "Erstelle ein Backup …"
   docker compose exec -T backup bastion-backup now || fail "Backup fehlgeschlagen; Update abgebrochen (ohne Backup: BASTION_SKIP_BACKUP=ja)."
 else
@@ -127,8 +131,10 @@ missing=$(comm -23 <(grep -oE '^[A-Z][A-Z0-9_]*=' .env.example | sort -u) <(grep
 info "Lade die neuen Images und starte neu …"
 docker compose pull
 docker compose up -d
+state=
 for _ in $(seq 1 60); do
-  state=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q bastion)" 2>/dev/null || true)
+  cid=$(docker compose ps -q bastion 2>/dev/null || true)
+  state=$( [ -n "$cid" ] && docker inspect -f '{{.State.Health.Status}}' "$cid" 2>/dev/null || true)
   [ "$state" = healthy ] && break
   sleep 3
 done

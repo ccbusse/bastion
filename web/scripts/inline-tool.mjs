@@ -9,7 +9,7 @@ const asset = (ref) => readFileSync(join(src, ref.replace(/^\.\//, '')), 'utf8')
 
 let result = html
   .replace(/<link rel="stylesheet"[^>]*href="([^"]+)"[^>]*>/g, (_, ref) => `<style>${asset(ref)}</style>`)
-  .replace(/<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/g, (_, ref) => `<script type="module">${asset(ref).replace(/<\/script/gi, '<\/script')}</script>`);
+  .replace(/<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/g, (_, ref) => `<script type="module">${asset(ref).replace(/<\/script/gi, '<\\/script')}</script>`);
 if (/(src|href)="\.\/assets\//.test(result)) throw new Error('Notfall-Werkzeug: nicht alle Dateien eingebettet');
 
 mkdirSync(out, { recursive: true });

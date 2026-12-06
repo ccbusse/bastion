@@ -57,6 +57,8 @@ export interface FolderInfo {
   itemCount: number | null;
   /** Jemandem wurde der Schlüssel entzogen: Erneuerung empfohlen (nur für Manager des Ordners gesetzt) */
   keyRotationRecommended?: boolean;
+  /** Schlüsselgeneration des Ordners */
+  keyVersion?: number;
 }
 
 export interface DepartmentInfo {

@@ -33,8 +33,13 @@ export function TargetModal({ target, folderBase, onClose, onSaved }: { target: 
   const [enabled, setEnabled] = useState(target?.enabled ?? true);
   const [failed, setFailed] = useState<TestResult | null>(null);
   const [busy, setBusy] = useState(false);
-  // Neue SFTP-Server-Kennung bewusst übernehmen (z. B. nach Neuinstallation des Servers)
-  const [resetKey, setResetKey] = useState(false);
+  // Bestätigte SFTP-Server-Kennung (bei bestehenden Zielen aus der gespeicherten Konfiguration)
+  const [confirmedHostKey, setConfirmedHostKey] = useState<string | null>(
+    target && PRESET_TYPE[presetOf(target.type, target.config)] === 'SFTP' ? ((target.config.hostKey as string | null) ?? null) : null,
+  );
+  // Abgerufene SFTP-Server-Kennung, die vor dem Senden von Zugangsdaten bestätigt werden muss
+  const [pendingHostKey, setPendingHostKey] = useState<string | null>(null);
+  const [keyChangedNotice, setKeyChangedNotice] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   const choose = (p: Preset) => {
@@ -43,21 +48,47 @@ export function TargetModal({ target, folderBase, onClose, onSaved }: { target: 
     setSecrets({});
     setName(t(`emergencyAuto.preset.${p}`));
     setFailed(null);
+    setConfirmedHostKey(null);
+    setPendingHostKey(null);
+    setKeyChangedNotice(false);
   };
   const set = (k: string, v: string | number | boolean) => {
     setSimple((s) => ({ ...s, [k]: v }));
     setFailed(null);
+    if (k === 'host' || k === 'port' || (preset === 'storagebox' && k === 'username')) {
+      setConfirmedHostKey(null);
+      setPendingHostKey(null);
+      setKeyChangedNotice(false);
+    }
   };
-  const stored = (k: string) => !!target && presetOf(target.type, target.config) === preset && !!target.secrets[k];
+  const stored = (k: string) => !!target && presetOf(target.type, target.config) === preset && !!target.secrets[k] && !keyChangedNotice;
 
-  /** Speichern: zuerst testen; bei Fehler Meldung zeigen und "Trotzdem speichern" anbieten. */
-  const save = async (force = false, reset = resetKey) => {
+  /** Speichern: bei SFTP zuerst ohne Zugangsdaten die Server-Kennung abrufen und bestätigen lassen; dann testen und speichern. */
+  const save = async (force = false, hostKeyOverride?: string | null) => {
     if (!preset) return;
     setBusy(true);
     setError(null);
     try {
       const sim = { ...simple };
-      const config = buildConfig(preset, sim, reset ? undefined : target?.config);
+      const isSftp = PRESET_TYPE[preset] === 'SFTP';
+      const config = buildConfig(preset, sim, target?.config);
+      if (isSftp) {
+        const activeKey = hostKeyOverride !== undefined ? hostKeyOverride : (confirmedHostKey ?? (config.hostKey as string | null) ?? null);
+        if (!activeKey) {
+          const probe = await post<{ ok: boolean; hostKey?: string; error?: string }>('/emergency/auto/hostkey', {
+            host: String(config.host),
+            port: Number(config.port) || 22,
+          });
+          if (!probe.ok || !probe.hostKey) {
+            setFailed({ ok: false, error: probe.error ?? t('emergencyAuto.testFailed') });
+            return;
+          }
+          setPendingHostKey(probe.hostKey);
+          setFailed(null);
+          return;
+        }
+        config.hostKey = activeKey;
+      }
       const body = { name: name.trim() || t(`emergencyAuto.preset.${preset}`), type: PRESET_TYPE[preset], enabled, keep, config, secrets: pickSecrets(preset, secrets) };
       if (!force) {
         const test = await post<TestResult>('/emergency/auto/test', { ...body, id: target?.id });
@@ -65,7 +96,6 @@ export function TargetModal({ target, folderBase, onClose, onSaved }: { target: 
           setFailed(test);
           return;
         }
-        if (test.hostKey) body.config = { ...config, hostKey: test.hostKey };
       }
       if (target) await put(`/emergency/auto/targets/${target.id}`, body);
       else await post('/emergency/auto/targets', body);
@@ -202,20 +232,57 @@ export function TargetModal({ target, folderBase, onClose, onSaved }: { target: 
           </>
         )}
 
+        {pendingHostKey && (
+          <Alert kind="warning" title={t('emergencyAuto.hostKeyConfirmTitle')}>
+            <p>{t('emergencyAuto.hostKeyConfirmText')}</p>
+            <p className="my-2 break-all rounded bg-white/80 px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-900">{pendingHostKey}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => {
+                  const key = pendingHostKey;
+                  setConfirmedHostKey(key);
+                  setPendingHostKey(null);
+                  void save(false, key);
+                }}
+              >
+                {t('emergencyAuto.hostKeyConfirmButton')}
+              </Button>
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => setPendingHostKey(null)}>
+                {t('common.cancel')}
+              </Button>
+            </div>
+          </Alert>
+        )}
+
+        {keyChangedNotice && !failed && (
+          <Alert kind="info">{t('emergencyAuto.hostKeyReenterSecrets')}</Alert>
+        )}
+
         {failed && (
           <Alert kind="error" title={t('emergencyAuto.testFailed')}>
             <p>{failed.error}</p>
             {PRESET_TYPE[preset] === 'SFTP' && failed.hostKey && (
               <>
                 <p className="mt-2">{t('emergencyAuto.hostKeyChanged')}</p>
+                <p className="my-2 break-all rounded bg-white/80 px-2.5 py-1.5 font-mono text-xs font-semibold text-slate-900">{failed.hostKey}</p>
                 <Button
                   size="sm"
                   variant="danger"
                   className="mt-2"
                   disabled={busy}
                   onClick={() => {
-                    setResetKey(true);
-                    void save(false, true);
+                    const nextKey = failed.hostKey!;
+                    setConfirmedHostKey(nextKey);
+                    setPendingHostKey(null);
+                    setFailed(null);
+                    // Bei neuer Server-Kennung werden gespeicherte Zugangsdaten nicht automatisch an den neuen Server geschickt
+                    if (Object.keys(pickSecrets(preset, secrets)).length > 0) {
+                      void save(false, nextKey);
+                    } else {
+                      setKeyChangedNotice(true);
+                    }
                   }}
                 >
                   {t('emergencyAuto.acceptNewKey')}
@@ -223,7 +290,7 @@ export function TargetModal({ target, folderBase, onClose, onSaved }: { target: 
               </>
             )}
             {!(PRESET_TYPE[preset] === 'SFTP' && failed.hostKey) && (
-              <Button size="sm" variant="secondary" className="mt-2" onClick={() => void save(true)} disabled={busy || (PRESET_TYPE[preset] === 'SFTP' && !target?.config.hostKey)}>
+              <Button size="sm" variant="secondary" className="mt-2" onClick={() => void save(true)} disabled={busy || (PRESET_TYPE[preset] === 'SFTP' && !confirmedHostKey)}>
                 {t('emergencyAuto.saveAnyway')}
               </Button>
             )}
@@ -247,7 +314,7 @@ export function TargetModal({ target, folderBase, onClose, onSaved }: { target: 
                 {preset === 'sftp' && secret('passphrase', t('emergencyAuto.keyPassphrase'))}
                 <p className="text-xs text-slate-500">
                   {t('emergencyAuto.f.hostKeyInfo')}
-                  {target?.config.hostKey ? <span className="mt-1 block break-all font-mono">{String(target.config.hostKey)}</span> : null}
+                  {confirmedHostKey ? <span className="mt-1 block break-all font-mono">{confirmedHostKey}</span> : null}
                 </p>
               </>
             )}

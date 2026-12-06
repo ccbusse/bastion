@@ -13,6 +13,7 @@ OLD=$(cat VERSION)
 
 [ "$(git rev-parse --abbrev-ref HEAD)" = "master" ] || { echo "Nur auf master veröffentlichen." >&2; exit 1; }
 git diff --cached --quiet || { echo "Es sind bereits Änderungen vorgemerkt (git add). Erst committen oder zurücknehmen." >&2; exit 1; }
+git diff --quiet || { echo "Es gibt ungespeicherte Änderungen im Arbeitsverzeichnis. Erst committen oder zurücknehmen." >&2; exit 1; }
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && { echo "Tag $TAG gibt es schon." >&2; exit 1; }
 grep -q '^## \[Unveröffentlicht\]' CHANGELOG.md || { echo "CHANGELOG.md: Abschnitt [Unveröffentlicht] fehlt." >&2; exit 1; }
 

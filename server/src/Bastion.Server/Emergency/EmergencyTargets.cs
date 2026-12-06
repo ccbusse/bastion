@@ -211,10 +211,40 @@ public static partial class EmergencyTargets
 
     public static string SshFingerprint(byte[] key) => "SHA256:" + Convert.ToBase64String(SHA256.HashData(key)).TrimEnd('=');
 
+    /// <summary>
+    /// Liest ausschließlich die Server-Kennung (Host-Schlüssel) eines SFTP-Servers, ohne Zugangsdaten zu senden:
+    /// Der Verbindungsaufbau wird im HostKeyReceived-Callback sofort abgebrochen, bevor eine Authentifizierung beginnt.
+    /// </summary>
+    public static async Task<string> ProbeSftpHostKey(string host, int port)
+    {
+        var address = await PinnedAddress(host, "Server");
+        var info = new Renci.SshNet.ConnectionInfo(address.ToString(), port, "bastion-probe", new NoneAuthenticationMethod("bastion-probe")) { Timeout = TimeSpan.FromSeconds(15) };
+        using var sftp = new SftpClient(info);
+        string? seen = null;
+        sftp.HostKeyReceived += (_, e) =>
+        {
+            seen = SshFingerprint(e.HostKey);
+            e.CanTrust = false;
+        };
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            await sftp.ConnectAsync(cts.Token);
+        }
+        catch (Exception e)
+        {
+            if (seen is not null) return seen;
+            throw Friendly("Server", e);
+        }
+        return seen ?? throw new TargetException("Der Server hat keine Kennung geliefert.");
+    }
+
     private sealed class SftpDriver(SftpClient sftp, string dir) : ITargetDriver
     {
         public static async Task<SftpDriver> Open(SftpTargetConfig config, IReadOnlyDictionary<string, string> secrets, OpenOptions options)
         {
+            if (config.HostKey is null && !options.TrustOnFirstUse)
+                throw new TargetException("Die Kennung des Servers muss zuerst abgerufen und bestätigt werden.", null, "SFTP_HOST_KEY_REQUIRED");
             var methods = new List<AuthenticationMethod>();
             if (secrets.GetValueOrDefault("privateKey") is { Length: > 0 } pk)
             {

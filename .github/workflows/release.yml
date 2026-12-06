@@ -138,6 +138,15 @@ jobs:
             org.opencontainers.image.version=${{ env.VERSION }}
             org.opencontainers.image.revision=${{ env.SHA }}
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
+      - name: Veröffentlichtes Image prüfen (trivy)
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
+        run: >-
+          docker run --rm -e TRIVY_USERNAME -e TRIVY_PASSWORD
+          aquasec/trivy:0.76.1@sha256:790fd66d1697395d8693d1acaa1ea702406a20f109b6fc7bac8db623eca6c06c
+          image --no-progress --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed "$REGISTRY/${{ matrix.name }}@$DIGEST"
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
       - name: Signieren (cosign keyless)
         env:
@@ -195,7 +204,8 @@ jobs:
             sed "s/__BASTION_RELEASE__/$TAG/" "scripts/$s.sh" > "install/$s.sh"
             grep -q "RELEASE=\"$TAG\"" "install/$s.sh" || { echo "::error::Version nicht in $s.sh eingesetzt"; exit 1; }
           done
-          (cd install && sha256sum compose.yml env.example install.sh update.sh > SHA256SUMS)
+          cp "$pkg.tar.gz" "install/$pkg.tar.gz"
+          (cd install && sha256sum compose.yml env.example install.sh update.sh "$pkg.tar.gz" > SHA256SUMS)
           {
             awk -v v="$VERSION" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md
             echo

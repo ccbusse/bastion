@@ -113,6 +113,8 @@ public static partial class Migrator
         }
         if (!exists) await Exec(conn, $"CREATE ROLE {ident} LOGIN", tx);
         await Exec(conn, $"ALTER ROLE {ident} WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD {Literal(password)}", tx);
+        // Sicherheitsnetz gegen hängen gebliebene Transaktionen
+        await Exec(conn, $"ALTER ROLE {ident} SET idle_in_transaction_session_timeout = '60s'", tx);
         await Exec(conn, $"GRANT CONNECT ON DATABASE {database} TO {ident}", tx);
         await Exec(conn, $"GRANT USAGE ON SCHEMA public TO {ident}", tx);
         await Exec(conn, $"REVOKE CREATE ON SCHEMA public FROM {ident}", tx);

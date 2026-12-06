@@ -52,6 +52,8 @@ public sealed class FolderWrapDto
     public required Guid FolderId { get; init; }
     [B64(500, 1000)] public required string WrappedKey { get; init; }
     [B64(500, 1000)] public string? WrappedSecretKey { get; init; }
+    /// <summary>Verwendete Schlüsselgeneration des Ordners (optional für ältere Clients).</summary>
+    [Range(1, long.MaxValue)] public long? KeyVersion { get; init; }
 }
 
 public sealed class EmergencyWrapsDto
@@ -86,6 +88,12 @@ public sealed class TestTargetDto
 public sealed class RunExportDto
 {
     public Guid? TargetId { get; init; }
+}
+
+public sealed class HostKeyProbeDto
+{
+    [Required, MaxLength(253), Match(@"^[A-Za-z0-9.\-:\[\]]+$")] public required string Host { get; init; }
+    [Range(1, 65535)] public int Port { get; init; } = 22;
 }
 
 /// <summary>Zeitplan des automatischen Exports (Tabelle system_settings, Schlüssel emergency.auto).</summary>

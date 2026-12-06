@@ -5,6 +5,7 @@ import { ApiError, get, post } from '../lib/api';
 import type { VaultKeys } from '../lib/crypto/account';
 import { wipe } from '../lib/crypto/encoding';
 import type { SessionInfo } from '../lib/types';
+import { wipeFolderKeys } from './vault';
 
 interface SessionCtx {
   status: 'loading' | 'anonymous' | 'authenticated';
@@ -28,7 +29,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const { i18n } = useTranslation();
 
   const setKeys = useCallback((k: VaultKeys | null) => {
-    if (keysRef.current && keysRef.current !== k) wipe(keysRef.current.accountKeyRaw, keysRef.current.personalKeyRaw);
+    if (keysRef.current && keysRef.current !== k) {
+      wipeFolderKeys(keysRef.current);
+      wipe(keysRef.current.accountKeyRaw, keysRef.current.personalKeyRaw);
+    }
     keysRef.current = k;
     setKeysState(k);
   }, []);
@@ -76,20 +80,38 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('bastion:unauthorized', onUnauthorized);
   }, [refresh, qc, setKeys]);
 
-  // Automatische Sperre bei Inaktivität
+  // Automatische Sperre bei Inaktivität (inkl. Echtzeitprüfung nach Ruhezustand / pausierten Browser-Timern)
   const autoLockMinutes = info?.session.autoLockMinutes ?? 15;
   useEffect(() => {
     if (!keys) return;
-    let timer = window.setTimeout(lock, autoLockMinutes * 60_000);
-    const reset = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(lock, autoLockMinutes * 60_000);
+    const limitMs = autoLockMinutes * 60_000;
+    let lastActivity = Date.now();
+    let timer = window.setTimeout(lock, limitMs);
+    const check = () => {
+      if (Date.now() - lastActivity >= limitMs) lock();
     };
+    const reset = () => {
+      if (Date.now() - lastActivity >= limitMs) {
+        lock();
+        return;
+      }
+      lastActivity = Date.now();
+      window.clearTimeout(timer);
+      timer = window.setTimeout(lock, limitMs);
+    };
+    const interval = window.setInterval(check, 30_000);
     const events = ['mousedown', 'keydown', 'touchstart', 'scroll'];
     events.forEach((e) => window.addEventListener(e, reset, { passive: true }));
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    window.addEventListener('pageshow', check);
     return () => {
       window.clearTimeout(timer);
+      window.clearInterval(interval);
       events.forEach((e) => window.removeEventListener(e, reset));
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener('focus', check);
+      window.removeEventListener('pageshow', check);
     };
   }, [keys, autoLockMinutes, lock]);
 

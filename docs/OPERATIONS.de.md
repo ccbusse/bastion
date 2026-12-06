@@ -210,7 +210,7 @@ Das Datenbank-Backup ist die Sicherung für den Betrieb: Server defekt, Volume v
 Die Wiederherstellung spielt das Backup in eine neue Datenbank ein und tauscht erst danach. Die bisherige Datenbank bleibt unter `bastion_before_restore_<Zeitstempel>` erhalten; schlägt etwas fehl (falscher Schlüssel, beschädigte Datei), bleibt alles, wie es war. Das Backup muss von derselben oder einer älteren Bastion-Version stammen; fehlende Migrationen spielt `migrate` beim Start nach.
 
 ```bash
-docker compose stop bastion
+docker compose stop bastion backup
 docker compose run --rm -T backup restore bastion-20261117T013000Z.dump.age < bastion-backup-key.txt
 docker compose up -d
 ```

@@ -11,7 +11,7 @@ interface VerifyResult {
   checked: number;
   legacyEntries?: number;
   brokenAt?: string;
-  reason?: 'CHAIN_BROKEN' | 'LEGACY_ABOVE_BASELINE' | 'BASELINE_INVALID' | 'ANCHOR_MISMATCH';
+  reason?: 'CHAIN_BROKEN' | 'LEGACY_ABOVE_BASELINE' | 'BASELINE_INVALID' | 'BASELINE_MISSING' | 'ANCHOR_MISMATCH';
   head: { id: string; hash: string; at: string } | null;
   anchorOk?: boolean;
 }

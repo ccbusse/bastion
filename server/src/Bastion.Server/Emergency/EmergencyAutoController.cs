@@ -156,20 +156,39 @@ public sealed class EmergencyAutoController(BastionDb db, EmergencyAutoService a
         return OkResult;
     }
 
-    /// <summary>Verbindungstest mit den eingegebenen (oder gespeicherten) Zugangsdaten. Liefert bei SFTP den Host-Schlüssel zur Bestätigung.</summary>
-    [RequireRecentAuth, Ok200, HttpPost("test")]
+    /// <summary>SFTP-Server-Kennung ohne Zugangsdaten abrufen (zur Bestätigung vor dem ersten Test oder nach einem Schlüsselwechsel).</summary>
+    [RequireRecentAuth, NoTransaction, Ok200, HttpPost("hostkey")]
+    public async Task<object> ProbeHostKey(HostKeyProbeDto input)
+    {
+        try
+        {
+            var hostKey = await EmergencyTargets.ProbeSftpHostKey(input.Host.Trim(), input.Port);
+            await audit.Log(new AuditEntry("emergency.sftp_hostkey_probed",
+                Actor: Actor.Of(Auth.User),
+                Metadata: new { host = input.Host.Trim(), port = input.Port, hostKey },
+                Meta: Meta));
+            return new { ok = true, hostKey };
+        }
+        catch (TargetException e)
+        {
+            return new { ok = false, error = e.Message };
+        }
+    }
+
+    /// <summary>Verbindungstest mit den eingegebenen (oder gespeicherten) Zugangsdaten. Bei SFTP muss die Server-Kennung bereits bestätigt sein.</summary>
+    [RequireRecentAuth, NoTransaction, Ok200, HttpPost("test")]
     public async Task<object> Test(TestTargetDto input)
     {
         var existing = input.Id is { } id ? await db.EmergencyTargets.AsNoTracking().FirstOrDefaultAsync(t => t.Id == id) : null;
         var (cfg, secrets) = Resolve(input.Type, input.Config, input.Secrets, existing);
-        // SFTP: Server-Kennung beim ersten Verbinden merken (wie ssh); die Oberfläche speichert sie mit dem Ziel
-        var options = new OpenOptions { TrustOnFirstUse = true };
+        // Kein blindes Trust-on-First-Use beim Test: Zugangsdaten gehen erst an einen Server, nachdem seine Kennung bestätigt wurde
+        var options = new OpenOptions { TrustOnFirstUse = false };
         object result;
         bool ok;
         try
         {
             var backupCount = await EmergencyTargets.Test(cfg, secrets, config.EmergencyBackupDir, options);
-            result = new { ok = true, backups = backupCount, hostKey = options.LearnedHostKey };
+            result = new { ok = true, backups = backupCount, hostKey = (string?)null };
             ok = true;
         }
         catch (Exception e)
@@ -195,7 +214,7 @@ public sealed class EmergencyAutoController(BastionDb db, EmergencyAutoService a
     }
 
     /// <summary>Export sofort ausführen (alle aktiven Ziele oder ein bestimmtes).</summary>
-    [Ok200, HttpPost("run")]
+    [NoTransaction, Ok200, HttpPost("run")]
     public async Task<object> Run(RunExportDto body)
     {
         if (!await db.EmergencyKeys.AnyAsync()) throw ApiException.BadRequest("NO_EMERGENCY_KEY");

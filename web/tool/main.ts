@@ -282,6 +282,8 @@ function renderItems(failed: number) {
   const close = h('button', { type: 'button' }, 'Schließen');
   close.addEventListener('click', () => {
     items = [];
+    file = null;
+    totpFields.clear();
     renderUnlock();
   });
 

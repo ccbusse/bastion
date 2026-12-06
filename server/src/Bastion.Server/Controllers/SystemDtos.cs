@@ -52,7 +52,7 @@ public sealed class SystemSettingsDto
 
 public sealed class SmtpDto
 {
-    [Required(AllowEmptyStrings = true), MaxLength(255)] public required string Host { get; init; }
+    [Required(AllowEmptyStrings = true), MaxLength(255), Match(@"^[A-Za-z0-9.\-:\[\]]*$")] public required string Host { get; init; }
     [Range(1, 65535)] public required int Port { get; init; }
     [AllowedValues("tls", "starttls", "none")] public required string Security { get; init; }
     [Required(AllowEmptyStrings = true), MaxLength(255)] public string Username { get; init; } = "";

@@ -210,7 +210,7 @@ The database backup protects operations: broken server, lost volume, operating e
 Restoring loads the backup into a new database and swaps only afterwards. The previous database is kept as `bastion_before_restore_<timestamp>`; if anything fails (wrong key, damaged file), everything stays as it was. The backup must come from the same or an older Bastion version; `migrate` applies missing migrations at startup.
 
 ```bash
-docker compose stop bastion
+docker compose stop bastion backup
 docker compose run --rm -T backup restore bastion-20261117T013000Z.dump.age < bastion-backup-key.txt
 docker compose up -d
 ```

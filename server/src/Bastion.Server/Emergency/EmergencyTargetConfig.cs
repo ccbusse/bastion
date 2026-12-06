@@ -61,12 +61,12 @@ public sealed record WebDavTargetConfig(string Url, string Username) : TargetCon
 public static partial class TargetSchemas
 {
     [GeneratedRegex(@"^[A-Za-z0-9.\-:\[\]]+$")] private static partial Regex HostPattern();
-    // Windows-Freigabe: keine Anführungszeichen o. ä., da Pfade an smbclient übergeben werden
-    [GeneratedRegex("^[^\"\\\\/:*?<>|;]*$")] private static partial Regex SmbName();
-    [GeneratedRegex("^[^\"*?<>|;:]*$")] private static partial Regex SmbPath();
-    [GeneratedRegex("^[^\"\n]*$")] private static partial Regex NoQuoteLine();
+    // Windows-Freigabe: keine Anführungszeichen, Steuerzeichen o. ä., da Pfade an smbclient übergeben werden
+    [GeneratedRegex("^[^\"\\\\/:*?<>|;\\x00-\\x1f\\x7f]*$")] private static partial Regex SmbName();
+    [GeneratedRegex("^[^\"*?<>|;:\\x00-\\x1f\\x7f]*$")] private static partial Regex SmbPath();
+    [GeneratedRegex("^[^\"\\x00-\\x1f\\x7f]*$")] private static partial Regex NoQuoteLine();
     [GeneratedRegex("^SHA256:[A-Za-z0-9+/]{43}$")] private static partial Regex SshFingerprint();
-    [GeneratedRegex("^[^\n]*$")] private static partial Regex SingleLine();
+    [GeneratedRegex("^[^\\x00-\\x1f\\x7f]*$")] private static partial Regex SingleLine();
 
     private sealed class Reader(JsonObject o, List<object> issues)
     {
@@ -119,6 +119,7 @@ public static partial class TargetSchemas
             var s = Str(key, def, 0, 1000, nullable: nullable, hasDefault: nullable);
             if (s is null) return null;
             if (!Uri.TryCreate(s, UriKind.Absolute, out var u) || u.Scheme is not ("http" or "https")) Issue(key, "http(s) URL expected");
+            else if (u.UserInfo.Length > 0) Issue(key, "credentials in URL not allowed");
             return s;
         }
 
@@ -208,7 +209,7 @@ public static partial class TargetSchemas
     public static string[] DestinationFields(EmergencyTargetType type) => type switch
     {
         EmergencyTargetType.WEBDAV => ["url", "username"],
-        EmergencyTargetType.SFTP => ["host", "port", "username"],
+        EmergencyTargetType.SFTP => ["host", "port", "username", "hostKey"],
         EmergencyTargetType.SMB => ["host", "share", "username", "domain"],
         _ => [],
     };

@@ -39,7 +39,7 @@ public sealed class MfaController(BastionDb db, AuditService audit, AuthService 
         return new { secret, otpauthUrl, qrDataUrl = "data:image/png;base64," + Convert.ToBase64String(png) };
     }
 
-    [AllowRestricted, Ok200, HttpPost("totp/enable")]
+    [AllowRestricted, Throttle(15), Ok200, HttpPost("totp/enable")]
     public async Task<object> Enable(TotpCodeDto body)
     {
         var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == Auth.User.Id);
@@ -49,10 +49,11 @@ public sealed class MfaController(BastionDb db, AuditService audit, AuthService 
         var codes = GenerateRecoveryCodes();
         var hashes = Hashes(codes);
         // Der Bestätigungscode gilt als verbraucht und kann nicht direkt zur Anmeldung wiederverwendet werden
-        await db.Users.Where(u => u.Id == user.Id).ExecuteUpdateAsync(u => u
+        var updated = await db.Users.Where(u => u.Id == user.Id && !u.TotpEnabled).ExecuteUpdateAsync(u => u
             .SetProperty(x => x.TotpEnabled, true)
             .SetProperty(x => x.TotpLastStep, step)
             .SetProperty(x => x.MfaRecoveryCodes, hashes));
+        if (updated == 0) throw ApiException.Conflict("MFA_ALREADY_ENABLED");
         await audit.Log(new AuditEntry("mfa.enabled", TenantId: user.TenantId, Actor: Actor.Of(user), Meta: Meta));
         auth.NotifyAccount(user.Email, new MailEvent(
             "Für Ihr Bastion-Konto wurde die Zwei-Faktor-Authentifizierung eingerichtet.",
@@ -65,7 +66,10 @@ public sealed class MfaController(BastionDb db, AuditService audit, AuthService 
     {
         await auth.VerifyAuthHash(Auth.User, body.AuthHash, Meta);
         var systemPolicy = Auth.User.SystemRole == SystemRole.SYSTEM_ADMIN && (await settings.GetSystem()).RequireMfaForSystemAdmins;
-        if ((Auth.User.Tenant?.RequireMfa ?? false) || systemPolicy) throw ApiException.Forbidden("MFA_REQUIRED_BY_POLICY");
+        var tenantPolicy = (Auth.User.Tenant?.RequireMfa ?? false)
+            || (Auth.User.SystemRole == SystemRole.SYSTEM_ADMIN
+                && await db.RoleAssignments.AnyAsync(a => a.UserId == Auth.User.Id && a.ScopeType == ScopeType.TENANT && a.Tenant.RequireMfa));
+        if (tenantPolicy || systemPolicy) throw ApiException.Forbidden("MFA_REQUIRED_BY_POLICY");
         await db.Users.Where(u => u.Id == Auth.User.Id).ExecuteUpdateAsync(u => u
             .SetProperty(x => x.TotpEnabled, false)
             .SetProperty(x => x.TotpSecretEnc, (string?)null)

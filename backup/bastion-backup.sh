@@ -27,12 +27,19 @@ MAX_AGE=$((26 * 3600))
 log() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S %Z')" "$*"; }
 err() { log "FEHLER: $*" >&2; }
 
+[[ $DB =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || { err "PGDATABASE ungültig: $DB"; exit 2; }
+
 recipients() {
-  local r out=()
-  for r in ${BACKUP_AGE_RECIPIENTS//,/ }; do
-    [[ $r == age1* ]] || { err "BACKUP_AGE_RECIPIENTS enthält keinen gültigen öffentlichen age-Schlüssel: ${r:0:12}…"; return 1; }
+  local raw r out=()
+  raw=${BACKUP_AGE_RECIPIENTS:-}
+  set -f
+  for r in ${raw//,/ }; do
+    set +f
+    [[ $r =~ ^age1[02-9ac-hj-np-z]{58}$ ]] || { err "BACKUP_AGE_RECIPIENTS enthält keinen gültigen öffentlichen age-Schlüssel: ${r:0:12}…"; return 1; }
     out+=(-r "$r")
+    set -f
   done
+  set +f
   [ ${#out[@]} -gt 0 ] || { err "BACKUP_AGE_RECIPIENTS ist leer – ohne öffentlichen Schlüssel wird nicht gesichert (Einrichtung: https://github.com/ccbusse/bastion/blob/master/docs/OPERATIONS.de.md#datenbank-backup)"; return 1; }
   printf '%s\n' "${out[@]}"
 }
@@ -69,25 +76,30 @@ SQL
 }
 
 backup_now() {
-  local args name tmp size
+  local args
   recipients >/dev/null || { report failure "BACKUP_AGE_RECIPIENTS fehlt"; return 1; }
   mapfile -t args < <(recipients)
-  exec 9>"$LOCK"
-  flock -n 9 || { err "Es läuft bereits ein Backup"; return 1; }
-  name="bastion-$(date -u '+%Y%m%dT%H%M%SZ').dump.age"
-  tmp="$DIR/.$name.tmp"
-  log "Backup startet: $name"
-  if ! pg_dump --format=custom --compress=6 --dbname="$DB" | age "${args[@]}" -o "$tmp"; then
-    rm -f "$tmp"; err "Backup fehlgeschlagen"; report failure "pg_dump oder Verschlüsselung fehlgeschlagen (docker compose logs backup)"; return 1
-  fi
-  size=$(stat -c %s "$tmp")
-  if [ "$size" -lt 200 ]; then rm -f "$tmp"; err "Backup verdächtig klein ($size Bytes), verworfen"; report failure "Backup verdächtig klein ($size Bytes), verworfen"; return 1; fi
-  mv "$tmp" "$DIR/$name"
-  date +%s > "$STATUS"
-  log "Backup fertig: $name ($((size / 1024)) KiB)"
-  prune
-  report success "$name" "$((size / 1024))"
-  flock -u 9
+  # Subshell stellt sicher, dass die Sperrdatei (FD 9) bei jedem Fehler oder Signal sofort freigegeben wird
+  # und nicht an nachfolgende sleep-Prozesse vererbt wird
+  (
+    local name tmp size
+    flock -n 9 || { err "Es läuft bereits ein Backup oder eine Wiederherstellung"; exit 1; }
+    name="bastion-$(date -u '+%Y%m%dT%H%M%SZ').dump.age"
+    tmp="$DIR/.$name.tmp"
+    trap 'rm -f "${tmp:-}"' EXIT INT TERM
+    log "Backup startet: $name"
+    if ! pg_dump --format=custom --compress=6 --dbname="$DB" | age "${args[@]}" -o "$tmp"; then
+      rm -f "$tmp"; err "Backup fehlgeschlagen"; report failure "pg_dump oder Verschlüsselung fehlgeschlagen (docker compose logs backup)"; exit 1
+    fi
+    size=$(stat -c %s "$tmp")
+    if [ "$size" -lt 200 ]; then rm -f "$tmp"; err "Backup verdächtig klein ($size Bytes), verworfen"; report failure "Backup verdächtig klein ($size Bytes), verworfen"; exit 1; fi
+    mv "$tmp" "$DIR/$name"
+    tmp=""
+    date +%s > "$STATUS"
+    log "Backup fertig: $name ($((size / 1024)) KiB)"
+    prune
+    report success "$name" "$((size / 1024))"
+  ) 9>"$LOCK"
 }
 
 prune() {
@@ -101,11 +113,30 @@ prune() {
 
 last_success() { [ -s "$STATUS" ] && cat "$STATUS" || echo 0; }
 
+# Unix-Zeitpunkt für $BACKUP_TIME an einem lokalen Datum; fängt nicht existierende Uhrzeiten bei der Sommerzeit-Umstellung ab
+next_at() {
+  local day=$1 offset
+  date -d "$day $BACKUP_TIME" +%s 2>/dev/null && return 0
+  offset=$(date -d "$day 00:00" +%z 2>/dev/null) || return 1
+  date -d "$day $BACKUP_TIME $offset" +%s 2>/dev/null
+}
+
 seconds_until_next() {
-  local now next
-  now=$(date +%s)
-  next=$(date -d "today $BACKUP_TIME" +%s)
-  [ "$next" -gt "$now" ] || next=$(date -d "tomorrow $BACKUP_TIME" +%s)
+  local now today tomorrow next
+  now=${NOW_EPOCH:-$(date +%s)}
+  today=$(date -d "@$now" '+%Y-%m-%d')
+  tomorrow=$(date -d "$today 12:00 +1 day" '+%Y-%m-%d')
+  if ! next=$(next_at "$today") || [ "$next" -le "$now" ]; then
+    if ! next=$(next_at "$tomorrow"); then
+      err "Nächster Backup-Zeitpunkt konnte nicht berechnet werden; versuche es in 1 Stunde erneut."
+      echo 3600
+      return 0
+    fi
+  fi
+  if [ "$next" -le "$now" ]; then
+    echo 3600
+    return 0
+  fi
   echo $((next - now))
 }
 
@@ -168,33 +199,36 @@ restore() {
   [ -f "$file" ] || { err "Datei nicht gefunden: $file"; exit 2; }
   [ ! -t 0 ] || { err "Privaten Schlüssel über die Standardeingabe übergeben, z. B.: docker compose run --rm -T backup restore $1 < bastion-backup-key.txt"; exit 2; }
 
-  id=$(mktemp /tmp/identity.XXXXXX)
-  # shellcheck disable=SC2064  # Pfad jetzt einsetzen: $id ist beim Beenden nicht mehr im Gültigkeitsbereich
-  trap "rm -f '$id'" EXIT
-  cat > "$id"
-  grep -q '^AGE-SECRET-KEY-' "$id" || { err "Kein privater age-Schlüssel (AGE-SECRET-KEY-…) in der Standardeingabe"; exit 2; }
+  (
+    flock -n 9 || { err "Es läuft bereits ein Backup oder eine Wiederherstellung. Zuerst warten oder den Dienst stoppen: docker compose stop backup"; exit 1; }
+    id=$(mktemp /tmp/identity.XXXXXX)
+    # shellcheck disable=SC2064  # Pfad jetzt einsetzen: $id ist beim Beenden nicht mehr im Gültigkeitsbereich
+    trap "rm -f '$id'" EXIT INT TERM
+    cat > "$id"
+    grep -q '^AGE-SECRET-KEY-' "$id" || { err "Kein privater age-Schlüssel (AGE-SECRET-KEY-…) in der Standardeingabe"; exit 2; }
 
-  others=$(psql_admin -At -c "SELECT count(*) FROM pg_stat_activity WHERE datname = '$DB' AND pid <> pg_backend_pid()")
-  if [ "$others" != "0" ]; then
-    err "Die Datenbank wird noch benutzt ($others Verbindungen). Zuerst die Anwendung stoppen: docker compose stop bastion"
-    exit 1
-  fi
+    others=$(psql_admin -At -c "SELECT count(*) FROM pg_stat_activity WHERE datname = '$DB' AND pid <> pg_backend_pid()")
+    if [ "$others" != "0" ]; then
+      err "Die Datenbank wird noch benutzt ($others Verbindungen). Zuerst die Anwendung stoppen: docker compose stop bastion backup"
+      exit 1
+    fi
 
-  log "Spiele $(basename "$file") in die neue Datenbank ${DB}_restore ein …"
-  psql_admin -c "DROP DATABASE IF EXISTS ${DB}_restore" -c "CREATE DATABASE ${DB}_restore"
-  if ! age --decrypt -i "$id" "$file" | pg_restore --no-owner --no-acl --exit-on-error --dbname="${DB}_restore"; then
-    psql_admin -c "DROP DATABASE IF EXISTS ${DB}_restore" || true
-    err "Wiederherstellung fehlgeschlagen (falscher Schlüssel oder beschädigte Datei). Die bisherige Datenbank ist unverändert."
-    exit 1
-  fi
+    log "Spiele $(basename "$file") in die neue Datenbank ${DB}_restore ein …"
+    psql_admin -c "DROP DATABASE IF EXISTS ${DB}_restore" -c "CREATE DATABASE ${DB}_restore"
+    if ! age --decrypt -i "$id" "$file" | pg_restore --no-owner --no-acl --exit-on-error --dbname="${DB}_restore"; then
+      psql_admin -c "DROP DATABASE IF EXISTS ${DB}_restore" || true
+      err "Wiederherstellung fehlgeschlagen (falscher Schlüssel oder beschädigte Datei). Die bisherige Datenbank ist unverändert."
+      exit 1
+    fi
 
-  ts=$(date -u '+%Y%m%d%H%M%S')
-  psql_admin --single-transaction \
-    -c "ALTER DATABASE $DB RENAME TO ${DB}_before_restore_$ts" \
-    -c "ALTER DATABASE ${DB}_restore RENAME TO $DB"
-  log "Wiederherstellung abgeschlossen. Die bisherige Datenbank heißt jetzt ${DB}_before_restore_$ts."
-  log "Weiter mit: docker compose up -d   (der Dienst migrate richtet dabei die Rechte des App-Kontos neu ein)"
-  log "Bisherige Datenbank löschen, wenn alles passt: docker compose exec db dropdb -U bastion ${DB}_before_restore_$ts"
+    ts=$(date -u '+%Y%m%d%H%M%S')
+    psql_admin --single-transaction \
+      -c "ALTER DATABASE $DB RENAME TO ${DB}_before_restore_$ts" \
+      -c "ALTER DATABASE ${DB}_restore RENAME TO $DB"
+    log "Wiederherstellung abgeschlossen. Die bisherige Datenbank heißt jetzt ${DB}_before_restore_$ts."
+    log "Weiter mit: docker compose up -d   (der Dienst migrate richtet dabei die Rechte des App-Kontos neu ein)"
+    log "Bisherige Datenbank löschen, wenn alles passt: docker compose exec db dropdb -U bastion ${DB}_before_restore_$ts"
+  ) 9>"$LOCK"
 }
 
 keygen() {
@@ -208,12 +242,14 @@ keygen() {
   echo "In .env eintragen: BACKUP_AGE_RECIPIENTS=$(grep -o 'age1[0-9a-z]*' <<<"$key")" >&2
 }
 
-case "${1:-run}" in
-  run) run ;;
-  now) validate_config && backup_now ;;
-  list) list ;;
-  restore) shift; restore "$@" ;;
-  keygen) keygen ;;
-  health) health ;;
-  *) err "Unbekannter Befehl: $1 (run, now, list, restore, keygen, health)"; exit 2 ;;
-esac
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  case "${1:-run}" in
+    run) run ;;
+    now) validate_config && backup_now ;;
+    list) list ;;
+    restore) shift; restore "$@" ;;
+    keygen) keygen ;;
+    health) health ;;
+    *) err "Unbekannter Befehl: $1 (run, now, list, restore, keygen, health)"; exit 2 ;;
+  esac
+fi

@@ -181,18 +181,27 @@ public sealed class UsersController(
         return OkResult;
     }
 
+    /// <summary>Alle Tenants eines Benutzers (bei System-Admins alle Mitgliedschaften, nicht nur der Kontostandard).</summary>
+    private async Task<List<Guid>> TenantsOf(User target)
+    {
+        var ids = target.SystemRole == SystemRole.SYSTEM_ADMIN ? await org.SysadminTenantIds(target.Id) : [];
+        if (target.TenantId is { } tid && !ids.Contains(tid)) ids.Add(tid);
+        return ids;
+    }
+
     [Ok200, HttpPost("{id}/disable")]
     public async Task<object> Disable(Guid id)
     {
         var target = (await LoadTarget(id, P.UsersManage)).User;
-        if (target.TenantId is { } tid) await org.AssertNotLastAdmin(tid, target.Id);
+        var tenants = await TenantsOf(target);
+        foreach (var tid in tenants) await org.AssertNotLastAdmin(tid, target.Id);
         await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             await db.Users.Where(u => u.Id == target.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.Status, UserStatus.DISABLED).SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
             await db.Sessions.Where(s => s.UserId == target.Id).ExecuteDeleteAsync();
             await tx.CommitAsync();
         }
-        if (target.TenantId is { } t) await perms.PruneKeys(t);
+        foreach (var tid in tenants) await perms.PruneKeys(tid);
         await Log("user.disabled", target, new { email = target.Email });
         return OkResult;
     }
@@ -228,12 +237,13 @@ public sealed class UsersController(
     public async Task<object> Remove(Guid id)
     {
         var target = (await LoadTarget(id, P.UsersManage)).User;
-        if (target.TenantId is { } tid) await org.AssertNotLastAdmin(tid, target.Id);
+        var tenants = await TenantsOf(target);
+        foreach (var tid in tenants) await org.AssertNotLastAdmin(tid, target.Id);
         // Seine Ordnerschlüssel verschwinden mit dem Konto; die Ordner zur Schlüsselerneuerung vormerken
         var keyedFolders = await perms.FoldersKeyedBy(target.Id);
         await db.Users.Where(u => u.Id == target.Id).ExecuteDeleteAsync();
         await perms.RecommendRotation(keyedFolders);
-        if (target.TenantId is { } t) await perms.PruneKeys(t);
+        foreach (var tid in tenants) await perms.PruneKeys(tid);
         await Log("user.deleted", target, new { email = target.Email });
         return OkResult;
     }

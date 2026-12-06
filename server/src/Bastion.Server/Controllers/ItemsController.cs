@@ -44,16 +44,26 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
         canEdit,
     };
 
-    /// <summary>Prüft Schreibzugriff auf einen Zielort (persönlich oder Ordner).</summary>
-    private async Task<Folder?> AssertWritable(AccessContext ctx, Guid? folderId)
+    /// <summary>Sperrt Ordner geteilt (in fester Reihenfolge nach ID), damit sie nicht parallel zur Schlüsselrotation beschrieben werden.</summary>
+    private async Task LockFoldersShare(IEnumerable<Guid> folderIds)
+    {
+        var ids = folderIds.Distinct().OrderBy(id => id).ToArray();
+        if (ids.Length == 0) return;
+        await db.Database.ExecuteSqlAsync($"SELECT id FROM folders WHERE id = ANY({ids}) ORDER BY id FOR SHARE");
+    }
+
+    /// <summary>Prüft Schreibzugriff auf einen Zielort (persönlich oder Ordner) und die Schlüsselgeneration.</summary>
+    private async Task<Folder?> AssertWritable(AccessContext ctx, Guid? folderId, long? expectedKeyVersion = null, bool lockFolder = true)
     {
         if (folderId is not { } fid) return null;
+        if (lockFolder) await LockFoldersShare([fid]);
         var tenantId = Auth.User.TenantId;
         var folder = await db.Folders.AsNoTracking().FirstOrDefaultAsync(f => f.Id == fid && tenantId != null && f.TenantId == tenantId)
             ?? throw ApiException.NotFound("FOLDER_NOT_FOUND");
         if (!ctx.CanFolder(PermissionService.Ref(folder), P.VaultEdit)) throw ApiException.Forbidden();
         var userId = Auth.User.Id;
         if (!await db.FolderKeys.AnyAsync(k => k.FolderId == fid && k.UserId == userId)) throw ApiException.Forbidden("FOLDER_KEY_MISSING");
+        if (expectedKeyVersion is { } v && folder.KeyVersion != v) throw ApiException.Conflict("FOLDER_KEY_CHANGED");
         return folder;
     }
 
@@ -131,7 +141,7 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
     {
         var user = Auth.User;
         var ctx = await perms.ForUser(user);
-        var folder = await AssertWritable(ctx, body.FolderId);
+        var folder = await AssertWritable(ctx, body.FolderId, body.KeyVersion);
         if (await db.Items.AnyAsync(i => i.Id == body.Id)) throw ApiException.Conflict("ITEM_EXISTS");
         var item = new Item
         {
@@ -158,13 +168,20 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
     {
         var user = Auth.User;
         var ctx = await perms.ForUser(user);
+        // Alle Zielordner in einer Anweisung geordnet sperren (keine Deadlocks)
+        await LockFoldersShare(body.Items.Where(i => i.FolderId is not null).Select(i => i.FolderId!.Value));
         // Reihenfolge der Ordner wie im Request (für das Audit-Log)
         var folders = new Dictionary<string, Folder?>();
         var folderOrder = new List<Guid?>();
         foreach (var fid in body.Items.Select(i => i.FolderId).Distinct())
         {
             folderOrder.Add(fid);
-            folders[fid?.ToString() ?? ""] = await AssertWritable(ctx, fid);
+            folders[fid?.ToString() ?? ""] = await AssertWritable(ctx, fid, lockFolder: false);
+        }
+        foreach (var i in body.Items)
+        {
+            if (i.KeyVersion is { } v && folders[i.FolderId?.ToString() ?? ""] is { } f && f.KeyVersion != v)
+                throw ApiException.Conflict("FOLDER_KEY_CHANGED");
         }
         var count = 0;
         await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
@@ -190,7 +207,7 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
         var (item, ctx, canEdit, _) = await Load(id);
         if (!canEdit) throw ApiException.Forbidden();
         var user = Auth.User;
-        var target = await AssertWritable(ctx, body.FolderId);
+        var target = await AssertWritable(ctx, body.FolderId, body.KeyVersion);
         // Unternehmensdaten dürfen nicht in den persönlichen Tresor verschoben werden
         if (item.FolderId is not null && target is null) throw ApiException.Forbidden("CANNOT_MOVE_TO_PERSONAL");
         var moved = target?.Id != item.FolderId;
@@ -238,6 +255,7 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
         await db.Items.Where(i => i.Id == item.Id && i.DeletedAt == null).ExecuteUpdateAsync(u => u
             .SetProperty(i => i.DeletedAt, now)
             .SetProperty(i => i.DeletedById, me)
+            .SetProperty(i => i.UpdatedAt, now)
             .SetProperty(i => i.Revision, i => i.Revision + 1));
         if (item.Folder is not null)
             await audit.Log(new AuditEntry("item.deleted", TenantId: item.Folder.TenantId, Actor: Actor.Of(Auth.User), TargetType: "item", TargetId: item.Id.ToString(),
@@ -275,9 +293,11 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
         var (item, ctx, canEdit, _) = await Load(id, inTrash: true);
         if (!canEdit) throw ApiException.Forbidden();
         if (item.FolderId is not null) await AssertWritable(ctx, item.FolderId);
+        var now = DateTime.UtcNow;
         var count = await db.Items.Where(i => i.Id == item.Id && i.DeletedAt != null).ExecuteUpdateAsync(u => u
             .SetProperty(i => i.DeletedAt, (DateTime?)null)
             .SetProperty(i => i.DeletedById, (Guid?)null)
+            .SetProperty(i => i.UpdatedAt, now)
             .SetProperty(i => i.Revision, i => i.Revision + 1));
         if (count == 0) throw ApiException.NotFound("ITEM_NOT_FOUND");
         if (item.Folder is not null)
@@ -321,7 +341,7 @@ public sealed class ItemsController(BastionDb db, PermissionService perms, Audit
     public async Task<object> Event(Guid id, ItemEventDto body)
     {
         var (item, _, _, canReveal) = await Load(id);
-        if (!canReveal) throw ApiException.BadRequest("FORBIDDEN");
+        if (!canReveal) throw ApiException.Forbidden();
         if (item.Folder is not null)
             await audit.Log(new AuditEntry($"item.{body.Event}", TenantId: item.Folder.TenantId, Actor: Actor.Of(Auth.User), TargetType: "item", TargetId: item.Id.ToString(),
                 Metadata: new { field = body.Field, folderId = item.FolderId }, Meta: Meta));

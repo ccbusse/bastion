@@ -30,12 +30,12 @@ public sealed class PasswordService
     private static string HashSync(string value) =>
         PasswordHash.ArgonHashString(value, OpsLimit, MemLimit).TrimEnd('\0');
 
-    private async Task<T> Limited<T>(Func<T> work)
+    private async Task<T> Limited<T>(Func<T> work, CancellationToken ct)
     {
-        await slots.WaitAsync();
+        await slots.WaitAsync(ct);
         try
         {
-            return await Task.Run(work);
+            return await Task.Run(work, ct);
         }
         finally
         {
@@ -43,9 +43,9 @@ public sealed class PasswordService
         }
     }
 
-    public Task<string> Hash(string value) => Limited(() => HashSync(value));
+    public Task<string> Hash(string value, CancellationToken ct = default) => Limited(() => HashSync(value), ct);
 
-    public Task<bool> Verify(string? hashed, string value) => Limited(() =>
+    public Task<bool> Verify(string? hashed, string value, CancellationToken ct = default) => Limited(() =>
     {
         if (string.IsNullOrEmpty(hashed))
         {
@@ -61,5 +61,5 @@ public sealed class PasswordService
         {
             return false;
         }
-    });
+    }, ct);
 }

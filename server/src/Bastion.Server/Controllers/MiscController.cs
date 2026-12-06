@@ -77,7 +77,7 @@ public sealed partial class MiscController(BastionDb db, AppConfig config, IHttp
     /// Einladung (ohne Sitzung) benötigt. Das Präfix steht im Body statt in der URL: So landet es nicht in Zugriffsprotokollen
     /// des Reverse-Proxys, wo es zusammen mit IP und Uhrzeit einen Angriff auf Masterpasswörter erleichtern würde.
     /// </summary>
-    [Public, Ok200, Throttle(120), HttpPost("breach/range")]
+    [Public, NoTransaction, Ok200, Throttle(120), HttpPost("breach/range")]
     public async Task<IActionResult> Range(BreachRangeDto body)
     {
         if (!config.HibpEnabled) throw ApiException.NotFound("HIBP_DISABLED");

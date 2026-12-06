@@ -30,6 +30,15 @@ export function App() {
 
   useEffect(() => {
     void refresh();
+    // Sperrt das geöffnete Popup sofort, wenn der Hintergrunddienst die Schlüssel entfernt (Alarm, Ruhezustand, Abmeldung)
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area !== 'session') return;
+      if (('accountKeyRaw' in changes && !changes.accountKeyRaw.newValue) || ('token' in changes && !changes.token.newValue)) {
+        void refresh();
+      }
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    return () => chrome.storage.onChanged.removeListener(onChanged);
   }, [refresh]);
 
   switch (view.kind) {

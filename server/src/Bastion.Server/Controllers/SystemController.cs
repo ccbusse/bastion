@@ -79,19 +79,19 @@ public sealed partial class SystemController(
         if (await db.Tenants.AnyAsync(t => t.Slug == slug)) throw ApiException.Conflict("SLUG_EXISTS");
         if (adminEmail is not null && await db.Users.AnyAsync(u => u.Email == adminEmail)) throw ApiException.Conflict("EMAIL_EXISTS");
         var tenant = new Tenant { Name = body.Name.Trim(), Slug = slug, RequireMfa = body.RequireMfa };
+        object? invite = null;
         await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
             db.Tenants.Add(tenant);
             org.AddBuiltinRoles(tenant.Id);
             await db.SaveChangesAsync();
+            if (adminEmail is not null)
+                invite = await invitations.Create(Auth, new InviteInput(adminEmail, body.AdminName?.Trim(), tenant.Id, false, null), Meta, true);
+            if (body.AddSelfAsAdmin) await JoinTenant(tenant.Id);
             await tx.CommitAsync();
         }
         await audit.Log(new AuditEntry("tenant.created", TenantId: tenant.Id, Actor: Actor.Of(Auth.User), TargetType: "tenant", TargetId: tenant.Id.ToString(),
             Metadata: new { name = tenant.Name, slug = tenant.Slug }, Meta: Meta));
-        if (body.AddSelfAsAdmin) await JoinTenant(tenant.Id);
-        var invite = adminEmail is not null
-            ? await invitations.Create(Auth, new InviteInput(adminEmail, body.AdminName?.Trim(), tenant.Id, false, null), Meta, true)
-            : null;
         return new
         {
             tenant = new
@@ -115,6 +115,8 @@ public sealed partial class SystemController(
     public async Task<object> UpdateTenant(Guid id, UpdateTenantDto body)
     {
         var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Id == id) ?? throw ApiException.NotFound("TENANT_NOT_FOUND");
+        // Die 2FA-Pflicht eines Tenants schalten nur dessen Tenant-Admins ab (Einschalten bleibt auch hier zulässig)
+        if (tenant.RequireMfa && body.RequireMfa == false) throw ApiException.Forbidden("TENANT_ADMIN_REQUIRED");
         var name = body.Name?.Trim();
         if (name is not null) tenant.Name = name;
         if (body.RequireMfa is { } r) tenant.RequireMfa = r;
@@ -289,8 +291,13 @@ public sealed partial class SystemController(
             await tx.CommitAsync();
         }
         await perms.RecommendRotation(keyedFolders);
-        // War es der aktive Tenant, in einen anderen eigenen Tenant wechseln
-        if (user.TenantId == id) await SwitchTo(user.Id, (await org.SysadminTenantIds(user.Id)).Cast<Guid?>().FirstOrDefault());
+        // Kontostandard und alle Sitzungen, die noch auf diesen Tenant zeigen, auf einen anderen eigenen Tenant umstellen
+        var nextTenant = (await org.SysadminTenantIds(user.Id)).Cast<Guid?>().FirstOrDefault();
+        var now = DateTime.UtcNow;
+        await db.Users.Where(u => u.Id == user.Id && u.TenantId == id)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.TenantId, nextTenant).SetProperty(x => x.UpdatedAt, now));
+        await db.Sessions.Where(s => s.UserId == user.Id && s.ActiveTenantId == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ActiveTenantId, nextTenant));
         await perms.PruneKeys(id);
         await audit.Log(new AuditEntry("tenant.sysadmin_left", TenantId: id, Actor: Actor.Of(user), TargetType: "user", TargetId: user.Id.ToString(), Meta: Meta));
         return OkResult;
@@ -367,7 +374,7 @@ public sealed partial class SystemController(
         return OkResult;
     }
 
-    [Ok200, HttpPost("smtp/test")]
+    [NoTransaction, Ok200, HttpPost("smtp/test")]
     public async Task<object> TestSmtp(SmtpTestDto body)
     {
         var to = Normalize.Email(body.To);

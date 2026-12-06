@@ -9,7 +9,7 @@ namespace Bastion.Server.Controllers;
 [Route("api/invitations")]
 public sealed class InvitationsController(InvitationService invitations) : BastionController
 {
-    [Public, Throttle(20), Ok200, HttpPost("describe")]
+    [Public, NoTransaction, Throttle(20), Ok200, HttpPost("describe")]
     public Task<object> Describe(InvitationTokenDto body) => invitations.Describe(body.Token);
 
     [Public, Throttle(10), Ok200, HttpPost("accept")]

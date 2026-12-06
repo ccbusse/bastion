@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, Card, ConfirmModal, ErrorAlert, formatDate, HelpLink } from '../../components/ui';
 import { get, post } from '../../lib/api';
+import { fingerprint } from '../../lib/crypto/primitives';
 import { approveEmergencyKey } from '../../state/emergency';
 import { useUnlocked } from '../../state/session';
 import { runKeyMaintenance } from '../../state/vault';
@@ -30,6 +31,13 @@ export function TenantEmergencyCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const d = status.data;
+  // Fingerprint lokal aus dem öffentlichen Schlüssel berechnen, statt die Serverangabe ungeprüft zu übernehmen
+  const localFp = useQuery({
+    queryKey: ['emergency-fingerprint', d?.key?.publicKey],
+    enabled: !!d?.key?.publicKey,
+    queryFn: () => fingerprint(d!.key!.publicKey),
+  });
+  const fpMismatch = !!d?.key && !!localFp.data && localFp.data !== d.key.fingerprint;
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -65,7 +73,7 @@ export function TenantEmergencyCard() {
             <p>{t('tenantEmergency.text')}</p>
             <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-[max-content_1fr]">
               <dt className="text-slate-500">{t('emergency.fingerprint')}</dt>
-              <dd className="font-mono font-semibold text-slate-900">{d.key.fingerprint}</dd>
+              <dd className="font-mono font-semibold text-slate-900">{localFp.data ?? '…'}</dd>
               <dt className="text-slate-500">{t('emergency.createdAt')}</dt>
               <dd>{formatDate(d.key.createdAt, i18n.language)}</dd>
               {d.approval && (
@@ -91,10 +99,11 @@ export function TenantEmergencyCard() {
                 </>
               )}
             </dl>
+            {fpMismatch && <Alert kind="error">{t('errors.EMERGENCY_FINGERPRINT_MISMATCH')}</Alert>}
             {!d.approval ? (
               <>
                 <Alert kind="warning">{t('tenantEmergency.personalWarning')}</Alert>
-                <Button onClick={() => setConfirm('approve')} disabled={!info.tenant?.signingInitialized}>
+                <Button onClick={() => setConfirm('approve')} disabled={!info.tenant?.signingInitialized || !localFp.data || fpMismatch}>
                   {t('tenantEmergency.approve')}
                 </Button>
               </>
@@ -116,7 +125,7 @@ export function TenantEmergencyCard() {
           onConfirm={() => void run(() => approveEmergencyKey(info, keys, d.key!))}
         >
           <p>{t('tenantEmergency.approveText')}</p>
-          <p className="my-3 rounded-md bg-slate-50 px-3 py-2 text-center font-mono font-semibold text-slate-900">{d.key.fingerprint}</p>
+          <p className="my-3 rounded-md bg-slate-50 px-3 py-2 text-center font-mono font-semibold text-slate-900">{localFp.data ?? '…'}</p>
           <p>{t('tenantEmergency.personalWarning')}</p>
         </ConfirmModal>
       )}

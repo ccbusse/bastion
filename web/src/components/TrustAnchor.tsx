@@ -29,6 +29,13 @@ export function TrustAnchorBanner({ state, onPinned }: { state: MaintenanceResul
       </Alert>
     );
   }
+  if (state?.attestationFailed) {
+    return (
+      <Alert kind="warning" title={t('trust.attestationFailedTitle')} className="m-4 mb-0">
+        {t('trust.attestationFailedText')}
+      </Alert>
+    );
+  }
   if (!state?.needsAnchor || !state.trust?.server.signingPublicKey || !state.trust.server.recoveryPublicKey) return null;
   const server = { signingPublicKey: state.trust.server.signingPublicKey, recoveryPublicKey: state.trust.server.recoveryPublicKey };
   return (

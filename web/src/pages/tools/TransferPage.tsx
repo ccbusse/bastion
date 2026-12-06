@@ -10,7 +10,7 @@ import { buildImportPlan, hasPaths, ImportPlan, ImportProgress, runStructuredImp
 import { encryptItem, splitFields } from '../../lib/items';
 import { buildEncryptedExport, detectFormat, ImportedItem, ImportFormat, openEncryptedExport, parsePlainImport } from '../../lib/transfer';
 import { useCan, useUnlocked } from '../../state/session';
-import { itemKeysFor, loadFolderKeys, useStructure, useVaultItems } from '../../state/vault';
+import { folderKeyVersion, itemKeysFor, loadFolderKeys, useStructure, useVaultItems, withFreshFolderKeys } from '../../state/vault';
 import { useWritableTargets } from '../vault/ItemEditor';
 
 /** Vorschau der Ordnerstruktur, die beim Import angelegt bzw. weiterverwendet wird. */
@@ -174,17 +174,20 @@ function ImportCard() {
     setError(null);
     try {
       if (target !== 'personal') await loadFolderKeys(info, keys);
-      const itemKeys = itemKeysFor(keys, target);
       let created = 0;
       for (let i = 0; i < parsed.length; i += 500) {
-        const batch = await Promise.all(
-          parsed.slice(i, i + 500).map(async (it) => {
-            const id = uuid();
-            const { overview, secret } = splitFields(it.type, it.name, it.values);
-            return { id, type: it.type, folderId: target === 'personal' ? null : target, ...(await encryptItem(itemKeys, id, overview, secret)) };
-          }),
-        );
-        created += (await post<{ created: number }>('/items/bulk', { items: batch })).created;
+        const slice = parsed.slice(i, i + 500).map((it) => ({ it, id: uuid() }));
+        created += await withFreshFolderKeys(info, keys, async () => {
+          const itemKeys = itemKeysFor(keys, target);
+          const keyVersion = folderKeyVersion(keys, target);
+          const batch = await Promise.all(
+            slice.map(async ({ it, id }) => {
+              const { overview, secret } = splitFields(it.type, it.name, it.values);
+              return { id, type: it.type, folderId: target === 'personal' ? null : target, ...(keyVersion !== undefined ? { keyVersion } : {}), ...(await encryptItem(itemKeys, id, overview, secret)) };
+            }),
+          );
+          return (await post<{ created: number }>('/items/bulk', { items: batch })).created;
+        });
       }
       await finish({ imported: created, createdDepartments: 0, createdFolders: 0 });
     } catch (err) {

@@ -163,7 +163,7 @@ public sealed class PermissionService(BastionDb db)
     /// Rollenzuweisung auf Tenant-Ebene (sie können mehreren Tenants angehören; TenantId ist dann der aktive).
     /// </summary>
     public static IQueryable<User> TenantMembers(IQueryable<User> users, Guid tenantId) =>
-        users.Where(u => u.TenantId == tenantId
+        users.Where(u => (u.SystemRole != SystemRole.SYSTEM_ADMIN && u.TenantId == tenantId)
             || (u.SystemRole == SystemRole.SYSTEM_ADMIN && u.Assignments.Any(a => a.TenantId == tenantId && a.ScopeType == ScopeType.TENANT)));
 
     public static FolderRef Ref(Folder f) => new(f.Id, f.DepartmentId, f.ParentId, f.InheritPermissions);

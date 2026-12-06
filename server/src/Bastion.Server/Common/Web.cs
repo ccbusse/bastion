@@ -51,7 +51,7 @@ public static partial class Web
             h.XContentTypeOptions = "nosniff";
             h["X-DNS-Prefetch-Control"] = "off";
             h["X-Download-Options"] = "noopen";
-            h.XFrameOptions = "SAMEORIGIN";
+            h.XFrameOptions = "DENY";
             h["X-Permitted-Cross-Domain-Policies"] = "none";
             h.XXSSProtection = "0";
             h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=()";

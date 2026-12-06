@@ -16,13 +16,23 @@ const KEEPALIVE_ALARM = 'bastion-keepalive';
 /** Sperrzeit der Erweiterung aus den Systemeinstellungen (ältere Server: allgemeine Sperrzeit). */
 const lockMinutes = (info: SessionInfo) => info.session.extensionAutoLockMinutes ?? info.session.autoLockMinutes;
 
+/** Ist die gespeicherte Sperrzeit bereits abgelaufen (z. B. nach Ruhezustand oder verpasstem Alarm)? */
+const lockExpired = (s: { lockAt?: number }) => typeof s.lockAt !== 'number' || Date.now() >= s.lockAt;
+
 /** Zustand der Erweiterung, ohne den Server zu fragen. */
 export async function currentState(): Promise<VaultState> {
   const [{ vaultUrl }, s] = await Promise.all([getSettings(), getSession()]);
   if (!vaultUrl) return 'setup';
   if (!s.token) return 'login';
   if (s.mfaPending) return 'mfa';
-  return s.accountKeyRaw && s.personalKeyRaw ? 'unlocked' : 'locked';
+  if (s.accountKeyRaw && s.personalKeyRaw) {
+    if (lockExpired(s)) {
+      await lock();
+      return 'locked';
+    }
+    return 'unlocked';
+  }
+  return 'locked';
 }
 
 /** Tresor-Adresse prüfen, Host-Zugriff nur für diese Adresse anfordern und speichern. */
@@ -109,6 +119,10 @@ export async function unlock(password: string) {
 export async function loadKeys(info: SessionInfo): Promise<VaultKeys | null> {
   const s = await getSession();
   if (!s.accountKeyRaw || !s.personalKeyRaw) return null;
+  if (lockExpired(s)) {
+    await lock();
+    return null;
+  }
   // Die Erweiterung liest nur und gibt keine Schlüssel weiter; der Signierschlüssel gehört lediglich zum gemeinsamen Schlüsselsatz
   return keysFromRaw(unb64(s.accountKeyRaw), unb64(s.personalKeyRaw), info.keys);
 }

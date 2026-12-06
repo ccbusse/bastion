@@ -7,6 +7,25 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+### Sicherheit
+- **Schlüsselrotation und parallele Zugriffe:** Jeder Ordner führt eine Schlüsselgeneration (`folders.key_version`, Migration `0011_folder_key_version`). Beim Schreiben von Einträgen, Verteilen von Ordnerschlüsseln und Hochladen von Notfall-Schlüsselpaketen werden die Ordnerzeilen serialisiert und die verwendete Generation geprüft. Ein noch offener Browser-Tab mit älterem Schlüssel erhält `409 FOLDER_KEY_CHANGED`, lädt den aktuellen Schlüssel nach und verschlüsselt automatisch neu.
+- **Audit-Log-Prüfung:** Fehlt die gespeicherte Grundlinie (`audit.baseline`), obwohl Einträge ohne HMAC vorliegen, schlägt die Kettenprüfung mit `BASELINE_MISSING` fehl und legt keine neue Grundlinie automatisch an; beschädigte Grundlinien liefern `BASELINE_INVALID`.
+- **SSRF-Schutz für IPv6:** `NetGuard` verwirft IPv6-Zonenkennungen (`%…`), blockiert zusätzliche Übergangs- und Sonderbereiche (`::/96`, NAT64, 6to4 mit Prüfung der eingebetteten IPv4-Adresse, `fec0::/10`, `100::/64`, `fd00:ec2::254`) sowie eigene IPv6-Container-Netze und prüft das Host-Format auch bei SMTP.
+- **SFTP-Exportziele:** Die SSH-Server-Kennung wird vor dem ersten Test ohne Übertragung von Zugangsdaten abgerufen (`POST /api/emergency/auto/hostkey`) und muss vom System-Admin ausdrücklich bestätigt werden. Bei geänderter Server-Kennung müssen Zugangsdaten neu eingegeben werden.
+- **Vertrauensanker und Notfallschlüssel:** Neue Tenants und neu bestätigte Vertrauensanker ohne ältere unsignierte Schlüssel aktivieren den Herkunftsnachweis sofort (`folderKeyAuth`). Bei abweichendem Vertrauensanker stoppt der Browser jegliche Schlüsselweitergabe und -erneuerung. Der Fingerprint des Notfallschlüssels wird im Browser lokal aus dem öffentlichen Schlüssel berechnet und vor jeder Freigabe geprüft.
+- **Mandanten- und 2FA-Schutz:** Die 2FA-Pflicht eines Tenants lässt sich auch über die Systemverwaltung nicht mehr durch System-Admins abschalten. Beim Verlassen, Deaktivieren oder Löschen eines System-Admins mit mehreren Tenants werden Mitgliedschaften, Admin-Prüfungen und Schlüsselbereinigungen konsequent über alle Tenants ausgeführt.
+- **Automatische Sperre und Speicherhygiene:** Browser-Erweiterung und Web-App prüfen die Ablaufzeit beim Öffnen, bei Fokuswechsel und nach Ruhezustand gegen die Echtzeit; das geöffnete Popup sperrt sich sofort bei Ablauf. Beim Sperren und Abmelden werden auch im Speicher gehaltene Ordnerschlüssel überschrieben.
+- **Transaktionen, Infrastruktur und Lieferkette:** Rein lesende POST-Endpunkte und externe Verbindungstests belegen keine offene Datenbanktransaktion mehr; Benachrichtigungsmails werden erst nach dem Commit versendet; `CreateTenant` läuft atomar in einem Savepoint. `X-Frame-Options` auf `DENY` angeglichen; Steuerzeichen in SMB-Feldern und Zugangsdaten in WebDAV-URLs werden abgelehnt; im Release-Workflow wird das gepushte Image-Digest vor dem Signieren geprüft und das Installationsarchiv in die signierte `SHA256SUMS` aufgenommen.
+
+### Fehlerbehebung
+- **Datenbank-Backup:** Zeitplanung bei der Sommerzeit-Umstellung (nicht existierende lokale Uhrzeit wie `02:30` in `Europe/Berlin`) stürzt nicht mehr ab; Sperrdatei wird bei Fehlern zuverlässig freigegeben und auch bei `restore` berücksichtigt.
+- **Notfall-Backup und -Werkzeug:** Verschieben in den und aus dem Papierkorb aktualisiert `updated_at`, sodass änderungsbasierte automatische Exporte es erfassen; parallele manuelle Einzelexporte überspringen keinen geplanten Gesamtlauf mehr. Im Offline-Werkzeug wurde das Script-Escaping korrigiert, das Gzip-Entpacken und KDF-Parameter begrenzt sowie beim Schließen der komplette Zustand geleert.
+- **Sonstiges:** Atomare Bedingungen gegen parallele Mehrfachausführung bei Einladungsannahme, 2FA-Aktivierung und Beitrittsanfragen; Socket-Freigabe bei fehlgeschlagener SMTP-Anmeldung; Härtungen in `caddy/entrypoint.sh`, `scripts/install.sh`, `scripts/update.sh`, `scripts/release.sh` und `.dockerignore`.
+
+### Hinweise zum Update
+- Datenbank-Migration `0011_folder_key_version` (neue Spalte `folders.key_version`, läuft automatisch beim Start).
+- Beim Datenbank-Restore vorab sowohl `bastion` als auch `backup` stoppen (`docker compose stop bastion backup`).
+
 ## [2.13.1] – 2026-12-05
 
 ### Sicherheit

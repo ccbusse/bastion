@@ -288,7 +288,7 @@ function EditTenantModal({ tenant, onClose }: { tenant: TenantRow; onClose: () =
           <Button variant="secondary" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button loading={busy} onClick={() => run(() => patch(`/system/tenants/${tenant.id}`, { name, requireMfa }))}>
+          <Button loading={busy} onClick={() => run(() => patch(`/system/tenants/${tenant.id}`, tenant.requireMfa ? { name } : { name, requireMfa }))}>
             {t('common.save')}
           </Button>
         </>
@@ -299,7 +299,13 @@ function EditTenantModal({ tenant, onClose }: { tenant: TenantRow; onClose: () =
         <Field label={t('tenants.name')}>
           <Input value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Checkbox label={t('tenantSettings.requireMfa')} checked={requireMfa} onChange={setRequireMfa} />
+        <Checkbox
+          label={t('tenantSettings.requireMfa')}
+          checked={requireMfa}
+          onChange={setRequireMfa}
+          disabled={tenant.requireMfa}
+          hint={tenant.requireMfa ? t('errors.TENANT_ADMIN_REQUIRED') : undefined}
+        />
         <div className="space-y-2 rounded-md border border-red-200 bg-red-50 p-4">
           <p className="text-sm font-medium text-red-800">{t('tenants.dangerZone')}</p>
           <p className="text-xs text-red-700">{t('tenants.deleteText', { slug: tenant.slug })}</p>

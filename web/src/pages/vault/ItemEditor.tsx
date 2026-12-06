@@ -10,7 +10,7 @@ import { DEFAULT_GENERATOR, generatePassword, GeneratorOptions } from '../../lib
 import { encryptItem, ITEM_FIELDS, ITEM_TYPES, splitFields } from '../../lib/items';
 import type { DecryptedItem, FieldValues, ItemType } from '../../lib/types';
 import { useUnlocked } from '../../state/session';
-import { itemKeysFor, loadFolderKeys, useStructure } from '../../state/vault';
+import { folderKeyVersion, itemKeysFor, loadFolderKeys, useStructure, withFreshFolderKeys } from '../../state/vault';
 
 export function useWritableTargets() {
   const structure = useStructure();
@@ -62,12 +62,15 @@ export function ItemEditor({ item, defaultTarget, onClose, onSaved }: { item?: D
     try {
       const id = item?.id ?? uuid();
       if (target !== 'personal') await loadFolderKeys(info, keys);
-      const itemKeys = itemKeysFor(keys, target);
       const { overview, secret } = splitFields(type, name.trim(), values);
-      const enc = await encryptItem(itemKeys, id, overview, secret);
-      const body = { type, folderId: target === 'personal' ? null : target, ...enc };
-      if (item) await put(`/items/${id}`, { ...body, revision: item.revision });
-      else await post('/items', { id, ...body });
+      await withFreshFolderKeys(info, keys, async () => {
+        const itemKeys = itemKeysFor(keys, target);
+        const keyVersion = folderKeyVersion(keys, target);
+        const enc = await encryptItem(itemKeys, id, overview, secret);
+        const body = { type, folderId: target === 'personal' ? null : target, ...(keyVersion !== undefined ? { keyVersion } : {}), ...enc };
+        if (item) await put(`/items/${id}`, { ...body, revision: item.revision });
+        else await post('/items', { id, ...body });
+      });
       await qc.invalidateQueries({ queryKey: ['items'] });
       await qc.invalidateQueries({ queryKey: ['structure'] });
       onSaved(id);

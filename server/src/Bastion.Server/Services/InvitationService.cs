@@ -170,17 +170,27 @@ public sealed class InvitationService(
         // Vertrauensanker: Der neue Benutzer legt die Tenant-Schlüssel aus der Einladung fest (verschlüsselt mit seinem AccountKey)
         if (inv.Tenant?.SigningPublicKey is not null && input.TrustAnchor is null) throw ApiException.BadRequest("TRUST_ANCHOR_REQUIRED");
         var user = inv.User;
-        AuthService.ApplyKeys(user, input);
-        user.Name = input.Name.Trim();
-        user.AuthHash = await passwords.Hash(input.AuthHash);
-        user.RecoveryAccountKey = inv.Tenant?.RecoveryPublicKey is not null ? input.RecoveryAccountKey : null;
-        user.RecoveryVerifier = input.RecoveryVerifier;
-        user.Status = UserStatus.PENDING_CONFIRMATION;
-        user.PasswordChangedAt = DateTime.UtcNow;
-        inv.AcceptedAt = DateTime.UtcNow;
-        if (inv.TenantId is { } tid && inv.Tenant?.SigningPublicKey is not null && input.TrustAnchor is not null)
-            db.TrustAnchors.Add(new TrustAnchor { UserId = inv.UserId, TenantId = tid, Data = input.TrustAnchor });
-        await db.SaveChangesAsync();
+        var hash = await passwords.Hash(input.AuthHash);
+        var now = DateTime.UtcNow;
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
+        {
+            // Einladung atomar beanspruchen, damit parallele Annahmeversuche das Token nie doppelt verwenden
+            var claimed = await db.Invitations
+                .Where(i => i.Id == inv.Id && i.AcceptedAt == null && i.RevokedAt == null && i.ExpiresAt >= now)
+                .ExecuteUpdateAsync(u => u.SetProperty(i => i.AcceptedAt, now));
+            if (claimed == 0) throw ApiException.NotFound("INVITATION_INVALID");
+            AuthService.ApplyKeys(user, input);
+            user.Name = input.Name.Trim();
+            user.AuthHash = hash;
+            user.RecoveryAccountKey = inv.Tenant?.RecoveryPublicKey is not null ? input.RecoveryAccountKey : null;
+            user.RecoveryVerifier = input.RecoveryVerifier;
+            user.Status = UserStatus.PENDING_CONFIRMATION;
+            user.PasswordChangedAt = now;
+            if (inv.TenantId is { } tid && inv.Tenant?.SigningPublicKey is not null && input.TrustAnchor is not null)
+                db.TrustAnchors.Add(new TrustAnchor { UserId = inv.UserId, TenantId = tid, Data = input.TrustAnchor });
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
         await audit.Log(new AuditEntry("user.invitation_accepted", TenantId: inv.TenantId, Actor: new Actor(inv.UserId, user.Email), TargetType: "user", TargetId: inv.UserId.ToString(), Meta: meta));
     }
 }

@@ -34,8 +34,9 @@ esac
 
 # ---------- TRUSTED_PROXIES ----------
 echo "# TRUSTED_PROXIES nicht gesetzt" >/tmp/caddy.servers.d/trusted-proxies
-proxies=$(printf '%s' "${TRUSTED_PROXIES:-}" | tr ',' ' ')
+proxies=$(printf '%s' "${TRUSTED_PROXIES:-}" | tr ',\t\r\n' '    ')
 if [ -n "$(printf '%s' "$proxies" | tr -d ' ')" ]; then
+  set -f
   for p in $proxies; do
     case "$p" in
       private_ranges) echo "WARNUNG: TRUSTED_PROXIES=private_ranges vertraut allen privaten Netzen; jeder Rechner dort kann eine beliebige Client-IP vorgeben. Besser die konkrete Adresse des Proxys eintragen." >&2 ;;
@@ -44,13 +45,14 @@ if [ -n "$(printf '%s' "$proxies" | tr -d ' ')" ]; then
       *) fail "TRUSTED_PROXIES enthält keine IP-Adresse bzw. kein Netz (CIDR): $p" ;;
     esac
   done
-  # shellcheck disable=SC2086 # Wörter einzeln übergeben
+  # shellcheck disable=SC2086 # Wörter einzeln übergeben (Globbing ist deaktiviert)
   printf 'trusted_proxies static %s\ntrusted_proxies_strict\nclient_ip_headers X-Forwarded-For\n' "$(echo $proxies)" \
     >/tmp/caddy.servers.d/trusted-proxies
+  set +f
 fi
 
 # ---------- Weiterleitungsziel ----------
-origin=$(printf '%s' "${PUBLIC_URL:-}" | sed -nE 's#^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?)(/.*)?$#\1#p')
+origin=$(printf '%s' "${PUBLIC_URL:-}" | sed -nE 's#^(https://(\[[0-9A-Fa-f:]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?)(/.*)?$#\1#p')
 if [ -z "$origin" ]; then
   [ -z "${PUBLIC_URL:-}" ] || echo "PUBLIC_URL ist keine https-Adresse ($PUBLIC_URL); Weiterleitung auf https://${BASTION_DOMAIN:-localhost}" >&2
   origin="https://${BASTION_DOMAIN:-localhost}"

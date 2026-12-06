@@ -87,11 +87,12 @@ public sealed class TenantController(BastionDb db, PermissionService perms, Audi
         }
         await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
+            var removed = await db.TenantJoinRequests.Where(r => r.Id == id).ExecuteDeleteAsync();
+            if (removed == 0) throw ApiException.NotFound("JOIN_REQUEST_NOT_FOUND");
             await org.AddTenantAdmin(t, requester.Id, Auth.User.Id);
             // Ohne aktiven Tenant wechselt der System-Admin in diesen; sonst wechselt er selbst bei Bedarf
             if (requester.TenantId is null)
                 await db.Users.Where(u => u.Id == requester.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.TenantId, t).SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
-            await db.TenantJoinRequests.Where(r => r.Id == id).ExecuteDeleteAsync();
             await tx.CommitAsync();
         }
         await audit.Log(new AuditEntry("tenant.sysadmin_join_approved", TenantId: t, Actor: Actor.Of(Auth.User), TargetType: "user", TargetId: requester.Id.ToString(),
@@ -111,7 +112,8 @@ public sealed class TenantController(BastionDb db, PermissionService perms, Audi
     {
         var t = await RequireTenantAdmin();
         var request = await LoadRequest(t, id);
-        await db.TenantJoinRequests.Where(r => r.Id == id).ExecuteDeleteAsync();
+        var removed = await db.TenantJoinRequests.Where(r => r.Id == id).ExecuteDeleteAsync();
+        if (removed == 0) throw ApiException.NotFound("JOIN_REQUEST_NOT_FOUND");
         await audit.Log(new AuditEntry("tenant.sysadmin_join_rejected", TenantId: t, Actor: Actor.Of(Auth.User), TargetType: "user", TargetId: request.UserId.ToString(),
             Metadata: new { email = request.User.Email }, Meta: Meta));
         var tenantName = Auth.User.Tenant?.Name ?? "Bastion";

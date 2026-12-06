@@ -14,6 +14,35 @@ public sealed class MailService(SettingsService settings, ILogger<MailService> l
     private static string Esc(string s) => WebUtility.HtmlEncode(s);
     private static string TextToHtml(string text) => $"<p>{Esc(text).Replace("\n", "<br>")}</p>";
 
+    /// <summary>Während einer Anfragetransaktion gesammelte Benachrichtigungen; werden erst nach dem Commit versendet.</summary>
+    private List<Func<Task>>? deferredNotices;
+
+    public void DeferNotices() => deferredNotices ??= [];
+
+    public void DiscardNotices() => deferredNotices?.Clear();
+
+    public async Task FlushNoticesAsync()
+    {
+        var items = deferredNotices?.ToList();
+        deferredNotices = null;
+        if (items is null || items.Count == 0) return;
+        foreach (var send in items)
+        {
+            try { await send(); }
+            catch (Exception e) { logger.LogWarning("Aufgeschobener Mailversand fehlgeschlagen: {Message}", e.Message); }
+        }
+    }
+
+    private Task SendNotice(string to, string subject, string text, string? html)
+    {
+        if (deferredNotices is not null)
+        {
+            deferredNotices.Add(() => Send(to, subject, text, html));
+            return Task.CompletedTask;
+        }
+        return Send(to, subject, text, html);
+    }
+
     private sealed record Transport(SmtpSettings Settings, string? Password, MailboxAddress From);
 
     private async Task<Transport?> Load()
@@ -41,6 +70,8 @@ public sealed class MailService(SettingsService settings, ILogger<MailService> l
         try
         {
             await client.ConnectAsync(socket, t.Settings.Host, t.Settings.Port, options, ct);
+            if (!string.IsNullOrEmpty(t.Settings.Username)) await client.AuthenticateAsync(t.Settings.Username, t.Password ?? "", ct);
+            return client;
         }
         catch
         {
@@ -48,8 +79,6 @@ public sealed class MailService(SettingsService settings, ILogger<MailService> l
             client.Dispose();
             throw;
         }
-        if (!string.IsNullOrEmpty(t.Settings.Username)) await client.AuthenticateAsync(t.Settings.Username, t.Password ?? "", ct);
-        return client;
     }
 
     public async Task<bool> IsConfigured() => !string.IsNullOrEmpty((await settings.GetSmtp())?.Host);
@@ -131,30 +160,30 @@ public sealed class MailService(SettingsService settings, ILogger<MailService> l
     }
 
     /// <summary>Hinweis an Tenant-Admins bzw. Betroffene über einen sicherheitsrelevanten Eingriff.</summary>
-    public Task<bool> SendTenantAdminNotice(string to, string orgName, MailEvent ev)
+    public Task SendTenantAdminNotice(string to, string orgName, MailEvent ev)
     {
         var text =
             $"{ev.De}\n\nDiese Änderung ist im Audit-Log von {orgName} protokolliert. Falls sie nicht abgesprochen war, prüfen Sie bitte umgehend Ihre Benutzer und Rollen.\n\n---\n" +
             $"{ev.En}\n\nThis change is recorded in the audit log of {orgName}. If it was not agreed, please review your users and roles immediately.";
-        return Send(to, $"Bastion ({orgName}): Sicherheitshinweis / Security notice", text, TextToHtml(text));
+        return SendNotice(to, $"Bastion ({orgName}): Sicherheitshinweis / Security notice", text, TextToHtml(text));
     }
 
     /// <summary>Hinweis an den Kontoinhaber über eine sicherheitsrelevante Änderung am eigenen Konto.</summary>
-    public Task<bool> SendAccountNotice(string to, MailEvent ev)
+    public Task SendAccountNotice(string to, MailEvent ev)
     {
         var text =
             $"{ev.De}\n\nFalls Sie das nicht selbst waren, ändern Sie bitte umgehend Ihr Masterpasswort, beenden Sie unter „Mein Konto“ alle unbekannten Sitzungen und informieren Sie Ihre Administration.\n\n---\n" +
             $"{ev.En}\n\nIf this was not you, please change your master password immediately, end all unknown sessions under “My account” and inform your administrator.";
-        return Send(to, "Bastion: Sicherheitshinweis zu Ihrem Konto / Security notice for your account", text, TextToHtml(text));
+        return SendNotice(to, "Bastion: Sicherheitshinweis zu Ihrem Konto / Security notice for your account", text, TextToHtml(text));
     }
 
     /// <summary>Hinweis an System-Admins über eine Änderung an der Systemkonfiguration durch einen anderen System-Admin.</summary>
-    public Task<bool> SendSystemAdminNotice(string to, MailEvent ev)
+    public Task SendSystemAdminNotice(string to, MailEvent ev)
     {
         var text =
             $"{ev.De}\n\nDiese Änderung ist im System-Audit-Log protokolliert. Falls sie nicht abgesprochen war, prüfen Sie bitte umgehend die System-Admins und die Konfiguration.\n\n---\n" +
             $"{ev.En}\n\nThis change is recorded in the system audit log. If it was not agreed, please review the system admins and the configuration immediately.";
-        return Send(to, "Bastion: Sicherheitshinweis (System) / Security notice (system)", text, TextToHtml(text));
+        return SendNotice(to, "Bastion: Sicherheitshinweis (System) / Security notice (system)", text, TextToHtml(text));
     }
 
     public Task<bool> SendLoginLimitWarning(string to)
@@ -165,9 +194,9 @@ public sealed class MailService(SettingsService settings, ILogger<MailService> l
         return Send(to, "Bastion: Viele fehlgeschlagene Anmeldeversuche / Many failed sign-in attempts", text, TextToHtml(text));
     }
 
-    public Task<bool> SendPasswordReset(string to, string orgName)
+    public Task SendPasswordReset(string to, string orgName)
     {
         var text = $"Ihr Bastion-Masterpasswort ({orgName}) wurde von einem Administrator zurückgesetzt. Ihr persönlicher Tresor wurde dabei geleert. Bitte vergeben Sie bei der nächsten Anmeldung ein neues Masterpasswort.\n\nYour Bastion master password was reset by an administrator. Your personal vault was cleared.";
-        return Send(to, "Bastion: Masterpasswort zurückgesetzt / Master password reset", text, TextToHtml(text));
+        return SendNotice(to, "Bastion: Masterpasswort zurückgesetzt / Master password reset", text, TextToHtml(text));
     }
 }

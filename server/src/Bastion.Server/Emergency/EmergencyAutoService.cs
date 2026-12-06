@@ -139,7 +139,10 @@ public sealed class EmergencyAutoService(IServiceScopeFactory scopes, AppConfig 
             && nowUtc - DateTime.Parse(state.ChangedAt, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal) >= TimeSpan.FromMinutes(settings.DebounceMinutes);
         if (!dailyDue && !changeDue) return;
 
-        var results = await Run(dailyDue ? "daily" : "change");
+        // Nur als erledigt verbuchen, wenn dieser Tick tatsächlich selbst einen vollständigen Lauf gestartet hat
+        var task = TryStartFullRun(dailyDue ? "daily" : "change");
+        if (task is null) return;
+        var results = await task;
         var fresh = await GetState(db);
         // Täglicher Lauf zählt auch bei Fehlern als erledigt (Warnung kommt über die Fehlerzählung), Änderungen nur bei vollem Erfolg
         if (dailyDue) fresh.DailyDate = local.Date;
@@ -148,6 +151,17 @@ public sealed class EmergencyAutoService(IServiceScopeFactory scopes, AppConfig 
     }
 
     // ---------- Export ----------
+
+    private Task<List<TargetResult>>? TryStartFullRun(string trigger)
+    {
+        lock (gate)
+        {
+            if (running is not null) return null;
+            running = DoRun(trigger, null, null);
+            _ = running.ContinueWith(_ => { lock (gate) running = null; }, TaskScheduler.Default);
+            return running;
+        }
+    }
 
     /// <summary>Export an alle aktiven Ziele (oder ein bestimmtes). Läuft nie parallel.</summary>
     public Task<List<TargetResult>> Run(string trigger, Guid? targetId = null, Actor? actor = null)

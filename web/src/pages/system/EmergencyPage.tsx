@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Card, Checkbox, ConfirmModal, cx, ErrorAlert, Fie
 import { get, post, put } from '../../lib/api';
 import { createEmergencyKey, EmergencyKeyProtection, openEmergencyKey, parseSheetCode, PASSPHRASE_MIN_LENGTH, sealEmergencyAnchor } from '../../lib/crypto/emergency';
 import { randomBytes } from '../../lib/crypto/encoding';
-import { rsaUnwrap, rsaWrap } from '../../lib/crypto/primitives';
+import { fingerprint, rsaUnwrap, rsaWrap } from '../../lib/crypto/primitives';
 import { loadZxcvbn } from '../../lib/password-policy';
 import { useUnlocked } from '../../state/session';
 import { runKeyMaintenance } from '../../state/vault';
@@ -372,15 +372,22 @@ function KeyDashboard({ status, onReplace }: { status: EmergencyStatus & { key: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const reload = () => qc.invalidateQueries({ queryKey: ['emergency-status'] });
+  // Fingerprint lokal aus dem öffentlichen Schlüssel berechnen, statt die Serverangabe ungeprüft zu übernehmen
+  const localFp = useQuery({
+    queryKey: ['emergency-fingerprint', key.publicKey],
+    queryFn: () => fingerprint(key.publicKey),
+  });
+  const fpMismatch = !!localFp.data && localFp.data !== key.fingerprint;
   const cov = status.coverage;
 
   return (
     <div className="space-y-6">
       <ErrorAlert error={error} />
+      {fpMismatch && <Alert kind="error">{t('errors.EMERGENCY_FINGERPRINT_MISMATCH')}</Alert>}
       {!status.anchor && (
         <Alert kind="warning" title={t('emergency.notConfirmedTitle')}>
           <p>{t('emergency.notConfirmedText')}</p>
-          <Button size="sm" className="mt-2" onClick={() => setConfirmAnchor(true)}>
+          <Button size="sm" className="mt-2" disabled={!localFp.data || fpMismatch} onClick={() => setConfirmAnchor(true)}>
             {t('emergency.confirmFingerprint')}
           </Button>
         </Alert>
@@ -396,7 +403,7 @@ function KeyDashboard({ status, onReplace }: { status: EmergencyStatus & { key: 
       >
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
           <dt className="text-slate-500">{t('emergency.fingerprint')}</dt>
-          <dd className="font-mono font-semibold text-slate-900">{key.fingerprint}</dd>
+          <dd className="font-mono font-semibold text-slate-900">{localFp.data ?? '…'}</dd>
           <dt className="text-slate-500">{t('emergency.createdAt')}</dt>
           <dd className="text-slate-800">
             {formatDate(key.createdAt, i18n.language)}
@@ -530,7 +537,7 @@ function KeyDashboard({ status, onReplace }: { status: EmergencyStatus & { key: 
         }}
       >
         <p>{t('emergency.confirmFingerprintText')}</p>
-        <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-center font-mono font-semibold text-slate-900">{key.fingerprint}</p>
+        <p className="mt-3 rounded-md bg-slate-50 px-3 py-2 text-center font-mono font-semibold text-slate-900">{localFp.data ?? '…'}</p>
       </ConfirmModal>
       {exporting && (
         <ReauthModal

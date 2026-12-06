@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
-import { get, post, put } from '../lib/api';
+import { ApiError, get, post, put } from '../lib/api';
 import { AAD, createLegacyTenantSigning, createTenantRecovery, openTenantAdminKeys, VaultKeys } from '../lib/crypto/account';
 import { Bytes, randomBytes } from '../lib/crypto/encoding';
 import { decryptJson, encryptJson, importAesKey, rsaUnwrap, rsaWrap } from '../lib/crypto/primitives';
@@ -32,11 +32,14 @@ interface FolderKeyEntry {
   /** Verpackte Form wie vom Server geliefert (erkennt Änderungen; Grundlage des eigenen Herkunftsnachweises) */
   wrappedKey: string;
   wrappedSecretKey: string | null;
+  /** Schlüsselgeneration des Ordners */
+  keyVersion: number;
 }
 
 /** Schlüsselpaket vom Server samt Angabe, ob der Ordner einen eigenen Geheim-Schlüssel hat. */
 interface WrappedFolderKey extends FolderKeyPackage {
   secretKeyed: boolean;
+  keyVersion?: number;
 }
 
 /** Cache entschlüsselter Ordnerschlüssel (nur im Speicher, gebunden an die aktuellen Kontoschlüssel). */
@@ -46,6 +49,18 @@ function cacheFor(keys: VaultKeys) {
   let m = folderKeyCache.get(keys);
   if (!m) folderKeyCache.set(keys, (m = new Map()));
   return m;
+}
+
+/** Überschreibt alle im Speicher gehaltenen rohen Ordnerschlüssel (beim Sperren oder Abmelden). */
+export function wipeFolderKeys(keys: VaultKeys) {
+  const m = folderKeyCache.get(keys);
+  if (!m) return;
+  for (const e of m.values()) {
+    e.raw.fill(0);
+    e.secretRaw?.fill(0);
+  }
+  m.clear();
+  folderKeyCache.delete(keys);
 }
 
 /** Ordner, deren Schlüssel beim letzten Laden nicht geprüft werden konnten (siehe loadFolderKeys). */
@@ -103,7 +118,7 @@ export async function loadFolderKeys(info: SessionInfo, keys: VaultKeys) {
   // Entfernte und geänderte Schlüssel neu laden
   for (const [id, e] of cache) {
     const w = present.get(id);
-    if (!w || w.secretKeyed !== e.secretKeyed || w.wrappedKey !== e.wrappedKey || (w.wrappedSecretKey ?? null) !== e.wrappedSecretKey) cache.delete(id);
+    if (!w || w.secretKeyed !== e.secretKeyed || (w.keyVersion ?? 1) !== e.keyVersion || w.wrappedKey !== e.wrappedKey || (w.wrappedSecretKey ?? null) !== e.wrappedSecretKey) cache.delete(id);
   }
   const fresh = wrapped.filter((w) => !cache.has(w.folderId));
   const untrusted = new Set<string>();
@@ -118,7 +133,7 @@ export async function loadFolderKeys(info: SessionInfo, keys: VaultKeys) {
             return;
           }
           const raw = await rsaUnwrap(keys.privateKey, w.wrappedKey);
-          const entry: FolderKeyEntry = { raw, key: await importAesKey(raw), secretKeyed: w.secretKeyed, wrappedKey: w.wrappedKey, wrappedSecretKey: w.wrappedSecretKey ?? null };
+          const entry: FolderKeyEntry = { raw, key: await importAesKey(raw), secretKeyed: w.secretKeyed, wrappedKey: w.wrappedKey, wrappedSecretKey: w.wrappedSecretKey ?? null, keyVersion: w.keyVersion ?? 1 };
           if (w.wrappedSecretKey) {
             entry.secretRaw = await rsaUnwrap(keys.privateKey, w.wrappedSecretKey);
             entry.secretKey = await importAesKey(entry.secretRaw);
@@ -176,6 +191,28 @@ export function getFolderKey(keys: VaultKeys, folderId: string) {
   return cacheFor(keys).get(folderId);
 }
 
+/** Schlüsselgeneration eines Ordners aus dem lokalen Cache (undefined beim persönlichen Tresor). */
+export function folderKeyVersion(keys: VaultKeys, target: string | null): number | undefined {
+  if (!target || target === 'personal') return undefined;
+  return getFolderKey(keys, target)?.keyVersion;
+}
+
+/**
+ * Führt eine Schreibaktion mit Ordnerschlüsseln aus. Wurde der Schlüssel zwischenzeitlich erneuert
+ * (409 FOLDER_KEY_CHANGED), werden die aktuellen Schlüssel einmal nachgeladen und der Aufruf wiederholt.
+ */
+export async function withFreshFolderKeys<T>(info: SessionInfo, keys: VaultKeys, fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 409 && e.code === 'FOLDER_KEY_CHANGED') {
+      await loadFolderKeys(info, keys);
+      return fn();
+    }
+    throw e;
+  }
+}
+
 /** Schlüssel zum Ver- und Entschlüsseln eines Eintrags am Zielort (persönlich oder Ordner). */
 export function itemKeysFor(keys: VaultKeys, target: string | null): ItemKeys {
   if (!target || target === 'personal') return { overview: keys.personalKey, secret: keys.personalKey };
@@ -210,7 +247,13 @@ export async function loadTrust(info: SessionInfo, keys: VaultKeys): Promise<Tru
 
 /** Vom Benutzer bestätigte Tenant-Schlüssel als Vertrauensanker festhalten. */
 export async function pinTrust(info: SessionInfo, keys: VaultKeys, anchor: TenantAnchor) {
-  await put('/keys/anchor', { data: await sealAnchor(keys.accountKeyRaw, info.tenant!.id, anchor) });
+  const tenantId = info.tenant!.id;
+  // Liegen keine älteren unsignierten Ordnerschlüssel vor, gilt der Herkunftsnachweis von Anfang an
+  const existing = (await get<WrappedFolderKey[]>('/keys/folders')).filter((w) => w.tenantId === tenantId && !w.signature);
+  const next: TenantAnchor = existing.length === 0 ? { ...anchor, folderKeyAuth: 1 } : anchor;
+  await put('/keys/anchor', { data: await sealAnchor(keys.accountKeyRaw, tenantId, next) });
+  rememberAnchor(info, keys, next);
+  if (next.folderKeyAuth) rememberMigrated(info);
 }
 
 /** Öffentlicher Schlüssel eines Empfängers, nur wenn beglaubigt (eigener Schlüssel ist beim Entsperren geprüft). */
@@ -226,6 +269,8 @@ export interface MaintenanceResult {
   shared: number;
   needsAnchor: boolean;
   anchorMismatch: boolean;
+  /** Übernahme älterer Ordnerschlüssel ist fehlgeschlagen */
+  attestationFailed?: boolean;
   /** Ordner, deren Schlüssel ohne gültigen Herkunftsnachweis vorliegen und deshalb nicht verwendet werden */
   untrustedKeys: number;
   trust: TrustState | null;
@@ -266,18 +311,28 @@ async function runTenantMaintenance(info: SessionInfo, keys: VaultKeys): Promise
   }
   const trust = await loadTrust(info, keys);
   if (!trust?.anchor) return { ...none, needsAnchor: !!trust?.server.signingPublicKey && !trust.mismatch, anchorMismatch: !!trust?.mismatch, trust };
+  // Bei abweichenden Tenant-Schlüsseln (möglicher Manipulation) wird nichts hinterlegt, übernommen, verteilt oder erneuert
+  if (trust.mismatch) {
+    await loadFolderKeys(info, keys).catch(() => undefined);
+    return { ...none, anchorMismatch: true, untrustedKeys: untrustedFolderKeyCount(keys), trust };
+  }
   if (!info.keys.hasRecoveryAccountKey) {
     await put('/keys/recovery-account', { recoveryAccountKey: await rsaWrap(trust.anchor.recoveryPublicKey, keys.accountKeyRaw) }).catch(() => undefined);
   }
-  // Bei abweichenden Tenant-Schlüsseln (möglicher Manipulation) wird nichts ungeprüft übernommen
   const pinned = trust.anchor;
-  if (!trust.mismatch) trust.anchor = await attestLegacyFolderKeys(info, keys, pinned).catch(() => pinned);
+  let attestationFailed = false;
+  try {
+    trust.anchor = await attestLegacyFolderKeys(info, keys, pinned);
+  } catch {
+    attestationFailed = true;
+    trust.anchor = pinned;
+  }
   await upgradeLegacyFolders(info, keys).catch(() => undefined);
   const shared = await distributePendingKeys(info, keys);
-  // 7. Zur Erneuerung markierte Ordner, die der Benutzer verwaltet, gleich mit erneuern (nicht bei abweichenden Tenant-Schlüsseln)
-  const rotation = trust.mismatch ? undefined : await rotateRecommendedFolders(info, keys).catch(() => undefined);
+  // 7. Zur Erneuerung markierte Ordner, die der Benutzer verwaltet, gleich mit erneuern
+  const rotation = await rotateRecommendedFolders(info, keys).catch(() => undefined);
   await loadFolderKeys(info, keys).catch(() => undefined);
-  return { shared, needsAnchor: false, anchorMismatch: trust.mismatch, untrustedKeys: untrustedFolderKeyCount(keys), trust, rotation };
+  return { shared, needsAnchor: false, anchorMismatch: false, attestationFailed, untrustedKeys: untrustedFolderKeyCount(keys), trust, rotation };
 }
 
 /**
@@ -385,8 +440,8 @@ interface PendingRecipient {
 export async function distributePendingKeys(info: SessionInfo, keys: VaultKeys): Promise<number> {
   if (!info.tenant) return 0;
   const trust = await loadTrust(info, keys);
-  // Ohne festgehaltenen Anker lassen sich Empfänger nicht prüfen: dann nichts verteilen
-  if (!trust?.anchor) return 0;
+  // Ohne festgehaltenen Anker oder bei abweichenden Tenant-Schlüsseln wird nichts verteilt
+  if (!trust?.anchor || trust.mismatch) return 0;
   const anchor = trust.anchor;
   const pending = await get<{
     folders: { folderId: string; recipients: PendingRecipient[] }[];
@@ -394,21 +449,29 @@ export async function distributePendingKeys(info: SessionInfo, keys: VaultKeys):
   }>('/keys/pending');
   let shared = 0;
   if (pending.folders.length) {
-    const cache = await loadFolderKeys(info, keys);
-    const grants: { folderId: string; userId: string; wrappedKey: string; wrappedSecretKey?: string; signature: string }[] = [];
-    for (const f of pending.folders) {
-      const entry = cache.get(f.folderId);
-      if (!entry) continue;
-      for (const r of f.recipients) {
-        const pub = await trustedKey(info, keys, anchor, r);
-        if (!pub) continue;
-        const withSecret = r.needsSecret && !!entry.secretRaw;
-        if (!r.needsKey && !withSecret) continue;
-        // Immer das ganze Paket: Wer nur noch den Geheim-Schlüssel braucht, erhält beide neu verpackt (ein Nachweis deckt beide ab)
-        grants.push({ folderId: f.folderId, userId: r.userId, ...(await wrapSigned(info, keys, f.folderId, r.userId, pub, entry.raw, withSecret ? entry.secretRaw! : null)) });
+    shared += await withFreshFolderKeys(info, keys, async () => {
+      const cache = await loadFolderKeys(info, keys);
+      const grants: { folderId: string; userId: string; wrappedKey: string; wrappedSecretKey?: string; signature: string; keyVersion: number }[] = [];
+      for (const f of pending.folders) {
+        const entry = cache.get(f.folderId);
+        if (!entry) continue;
+        for (const r of f.recipients) {
+          const pub = await trustedKey(info, keys, anchor, r);
+          if (!pub) continue;
+          const withSecret = r.needsSecret && !!entry.secretRaw;
+          if (!r.needsKey && !withSecret) continue;
+          // Immer das ganze Paket: Wer nur noch den Geheim-Schlüssel braucht, erhält beide neu verpackt (ein Nachweis deckt beide ab)
+          grants.push({
+            folderId: f.folderId,
+            userId: r.userId,
+            keyVersion: entry.keyVersion,
+            ...(await wrapSigned(info, keys, f.folderId, r.userId, pub, entry.raw, withSecret ? entry.secretRaw! : null)),
+          });
+        }
       }
-    }
-    if (grants.length) shared += (await post<{ created: number }>('/keys/folders', { grants })).created;
+      if (!grants.length) return 0;
+      return (await post<{ created: number }>('/keys/folders', { grants })).created;
+    });
   }
   if (pending.recovery.length) {
     const data = await get<{ wrappedKey: string | null }>('/keys/tenant-recovery');
@@ -437,7 +500,7 @@ export async function createFolderKeys(
   recipients: { userId: string; publicKey: string | null; reveal: boolean; endorsement: string | null }[],
 ) {
   const trust = await loadTrust(info, keys);
-  if (!trust?.anchor) throw new Error('ANCHOR_REQUIRED');
+  if (!trust?.anchor || trust.mismatch) throw new Error(trust?.mismatch ? 'ANCHOR_MISMATCH' : 'ANCHOR_REQUIRED');
   const raw = randomBytes(32);
   const secretRaw = randomBytes(32);
   const wrapped: { userId: string; wrappedKey: string; wrappedSecretKey?: string; signature: string }[] = [];
@@ -471,7 +534,7 @@ export class UnreadableItemsError extends Error {
  */
 export async function rotateFolderKey(info: SessionInfo, keys: VaultKeys, folderId: string, opts: { keepUnreadable?: boolean } = {}) {
   const trust = await loadTrust(info, keys);
-  if (!trust?.anchor) throw new Error('ANCHOR_REQUIRED');
+  if (!trust?.anchor || trust.mismatch) throw new Error(trust?.mismatch ? 'ANCHOR_MISMATCH' : 'ANCHOR_REQUIRED');
   const cache = await loadFolderKeys(info, keys);
   const entry = cache.get(folderId);
   if (!entry) throw new Error('FOLDER_KEY_MISSING');
@@ -502,9 +565,11 @@ export async function rotateFolderKey(info: SessionInfo, keys: VaultKeys, folder
   await runEmergencyMaintenance(info, keys, trust).catch(() => undefined);
 }
 
-/** Signaturschlüssel des Tenants öffnen (nur Tenant-Admins mit Recovery-Zugang). */
+/** Signaturschlüssel des Tenants öffnen (nur Tenant-Admins mit Recovery-Zugang und unverändertem Vertrauensanker). */
 export async function openSigningKey(info: SessionInfo, keys: VaultKeys) {
   if (!info.tenant?.signingInitialized || !info.permissions.isTenantAdmin) return null;
+  const trust = await loadTrust(info, keys);
+  if (!trust?.anchor || trust.mismatch) throw new Error(trust?.mismatch ? 'ANCHOR_MISMATCH' : 'ANCHOR_REQUIRED');
   const data = await get<{ protectedRecoveryPrivateKey: string; protectedSigningPrivateKey: string | null; wrappedKey: string | null }>('/keys/tenant-recovery');
   if (!data.wrappedKey || !data.protectedSigningPrivateKey) return null;
   return (await openTenantAdminKeys(info.tenant.id, keys, { ...data, wrappedKey: data.wrappedKey })).signingKey;

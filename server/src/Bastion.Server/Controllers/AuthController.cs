@@ -28,7 +28,7 @@ public sealed class AuthController(AuthService auth, SessionService sessions, Ba
     [Public, HttpGet("status")]
     public Task<object> Status() => auth.Status();
 
-    [Public, Throttle(LoginLimit), Ok200, HttpPost("prelogin")]
+    [Public, NoTransaction, Throttle(LoginLimit), Ok200, HttpPost("prelogin")]
     public Task<object> Prelogin(EmailDto body) => auth.Prelogin(Normalize.Email(body.Email));
 
     [Public, Throttle(SetupLimit), Ok200, HttpPost("setup/login")]

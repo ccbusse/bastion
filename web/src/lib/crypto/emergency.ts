@@ -96,6 +96,9 @@ export async function parseSheetCode(input: string): Promise<Bytes> {
 // ---------- Schutz des privaten Schlüssels ----------
 
 async function protectionKey(sheet: Bytes, passphrase: string, p: Omit<EmergencyKeyProtection, 'protectedPrivateKey'>) {
+  if (p.kdfMemory < 65536 || p.kdfMemory > 4_194_304 || p.kdfIterations < 1 || p.kdfIterations > 50 || p.kdfParallelism < 1 || p.kdfParallelism > 16) {
+    throw new Error('BACKUP_FILE_INVALID');
+  }
   const stretched = new Uint8Array(
     await argon2id({
       password: passphrase.normalize('NFKC'),
@@ -248,9 +251,29 @@ export function parseBackupFile(text: string): BackupFile {
   return data;
 }
 
+const MAX_GUNZIP_BYTES = 128 * 1024 * 1024;
+
 async function gunzip(data: Bytes): Promise<Bytes> {
-  const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const reader = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_GUNZIP_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      throw new Error('BACKUP_FILE_INVALID');
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
 }
 
 export async function openBackupPayload(file: BackupFile, privateKey: CryptoKey): Promise<BackupPayload> {
@@ -300,13 +323,20 @@ export async function decryptBackupItems(payload: BackupPayload, privateKey: Cry
     if (!f.key) continue;
     try {
       const raw = await rsaUnwrap(privateKey, f.key.wrappedKey);
-      const overview = await importAesKey(raw);
-      raw.fill(0);
+      let overview: CryptoKey;
+      try {
+        overview = await importAesKey(raw);
+      } finally {
+        raw.fill(0);
+      }
       let secret = overview;
       if (f.key.wrappedSecretKey) {
         const sraw = await rsaUnwrap(privateKey, f.key.wrappedSecretKey);
-        secret = await importAesKey(sraw);
-        sraw.fill(0);
+        try {
+          secret = await importAesKey(sraw);
+        } finally {
+          sraw.fill(0);
+        }
       }
       folderKeys.set(f.id, { overview, secret });
     } catch {
@@ -318,8 +348,11 @@ export async function decryptBackupItems(payload: BackupPayload, privateKey: Cry
   for (const u of payload.users) {
     try {
       const raw = await rsaUnwrap(privateKey, u.wrappedKey);
-      personalKeys.set(u.id, await importAesKey(raw));
-      raw.fill(0);
+      try {
+        personalKeys.set(u.id, await importAesKey(raw));
+      } finally {
+        raw.fill(0);
+      }
     } catch {
       // ignorieren
     }

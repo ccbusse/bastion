@@ -288,7 +288,7 @@ public sealed class EmergencyController(BastionDb db, PermissionService perms, A
 
     // ---------- Alle Benutzer: Schlüsselpakete erstellen ----------
 
-    private sealed record FolderTask(Guid FolderId, bool SecretKeyed);
+    private sealed record FolderTask(Guid FolderId, bool SecretKeyed, long KeyVersion);
 
     private sealed record TasksResult(object? Key, object? Approval, string? Anchor, List<FolderTask> Folders, bool Personal, Guid? KeyId);
 
@@ -315,7 +315,7 @@ public sealed class EmergencyController(BastionDb db, PermissionService perms, A
             folders = mine
                 .Where(k => ctx.CanFolder(PermissionService.Ref(k.Folder), P.VaultManage) && (!k.Folder.SecretKeyed || k.WrappedSecretKey is not null))
                 .Where(k => !wrapped.TryGetValue(k.FolderId, out var w) || (k.Folder.SecretKeyed && w.WrappedSecretKey is null))
-                .Select(k => new FolderTask(k.FolderId, k.Folder.SecretKeyed))
+                .Select(k => new FolderTask(k.FolderId, k.Folder.SecretKeyed, k.Folder.KeyVersion))
                 .ToList();
         }
         return new TasksResult(
@@ -341,7 +341,7 @@ public sealed class EmergencyController(BastionDb db, PermissionService perms, A
             key = t.Key,
             approval = t.Approval,
             anchor = t.Anchor,
-            folders = t.Folders.Select(f => new { folderId = f.FolderId, secretKeyed = f.SecretKeyed }),
+            folders = t.Folders.Select(f => new { folderId = f.FolderId, secretKeyed = f.SecretKeyed, keyVersion = f.KeyVersion }),
             personal = t.Personal,
         };
     }
@@ -349,9 +349,16 @@ public sealed class EmergencyController(BastionDb db, PermissionService perms, A
     [Ok200, HttpPost("wraps")]
     public async Task<object> Wraps(EmergencyWrapsDto input)
     {
+        var lockIds = input.Folders.Select(f => f.FolderId).Distinct().OrderBy(id => id).ToArray();
+        // Ordnerzeilen geteilt sperren, damit keine Notfall-Pakete mit einem abgelösten Schlüssel gespeichert werden
+        if (lockIds.Length > 0)
+            await db.Database.ExecuteSqlAsync($"SELECT id FROM folders WHERE id = ANY({lockIds}) ORDER BY id FOR SHARE");
         var tasks = await ComputeTasks();
         if (tasks.KeyId is null || tasks.KeyId != input.KeyId) throw ApiException.Conflict("EMERGENCY_KEY_CHANGED");
         var allowed = tasks.Folders.ToDictionary(f => f.FolderId);
+        foreach (var f in input.Folders)
+            if (f.KeyVersion is { } v && allowed.TryGetValue(f.FolderId, out var task) && task.KeyVersion != v)
+                throw ApiException.Conflict("FOLDER_KEY_CHANGED");
         var folderRows = input.Folders.Where(f => allowed.TryGetValue(f.FolderId, out var task) && (!task.SecretKeyed || f.WrappedSecretKey is not null)).ToList();
         var userId = Auth.User.Id;
         var created = 0;

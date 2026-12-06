@@ -74,6 +74,17 @@ step "Ohne Schlüssel wird nicht gesichert"
 if "${COMPOSE[@]}" run --rm -T backup now >/dev/null 2>&1; then fail "Backup ohne BACKUP_AGE_RECIPIENTS darf nicht laufen"; fi
 echo "BACKUP_AGE_RECIPIENTS=$RECIPIENT" >> "$ENV_FILE"
 
+step "Zeitplanung bei Sommerzeit-Umstellung (nicht existierende lokale Uhrzeit 02:30)"
+"${COMPOSE[@]}" run --rm -T -e TZ=Europe/Berlin -e BACKUP_TIME=02:30 --entrypoint bash backup -c '
+  source /usr/local/bin/bastion-backup
+  # Tag vor der Umstellung (2027-03-27 03:00 CET) → nächster Lauf am 2027-03-28 (02:30 fehlt)
+  w1=$(NOW_EPOCH=$(date -d "2027-03-27 03:00 +0100" +%s) seconds_until_next)
+  [ "$w1" -gt 0 ] && [ "$w1" -lt 90000 ] || exit 1
+  # Am Tag der Umstellung vor 02:00 (2027-03-28 01:00 CET) → muss ohne Fehler planen
+  w2=$(NOW_EPOCH=$(date -d "2027-03-28 01:00 +0100" +%s) seconds_until_next)
+  [ "$w2" -gt 0 ] && [ "$w2" -lt 14400 ] || exit 1
+' || fail "Zeitplanung bei Sommerzeit-Umstellung fehlgeschlagen"
+
 step "Instanz starten und Testdaten anlegen"
 "${COMPOSE[@]}" up -d --no-build bastion
 wait_health

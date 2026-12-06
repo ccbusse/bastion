@@ -38,6 +38,8 @@ public class ItemBodyDto
     public required Guid? FolderId { get; init; }
     [Enc(20_000)] public required string Overview { get; init; }
     [Enc(200_000)] public required string Secret { get; init; }
+    /// <summary>Verwendete Schlüsselgeneration des Zielordners (optional für ältere Clients).</summary>
+    [Range(1, long.MaxValue)] public long? KeyVersion { get; init; }
 }
 
 public sealed class ItemInputDto : ItemBodyDto
@@ -75,6 +77,8 @@ public sealed class FolderKeyGrantDto
     [B64(500, 1000)] public string? WrappedSecretKey { get; init; }
     /// <summary>Herkunftsnachweis des Absenders über beide Schlüsselpakete (siehe FolderKeyProof).</summary>
     [B64(684, 684)] public string? Signature { get; init; }
+    /// <summary>Verwendete Schlüsselgeneration des Ordners (optional für ältere Clients).</summary>
+    [Range(1, long.MaxValue)] public long? KeyVersion { get; init; }
 }
 
 public sealed class FolderKeyGrantsDto
