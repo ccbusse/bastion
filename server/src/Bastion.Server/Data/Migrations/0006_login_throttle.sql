@@ -1,4 +1,4 @@
--- Zähler der Login-Drossel (F-05): bisher im Arbeitsspeicher, jetzt in der Datenbank, damit Sperren einen Neustart
+-- Zähler der Login-Drossel: bisher im Arbeitsspeicher, jetzt in der Datenbank, damit Sperren einen Neustart
 -- überstehen und für alle Instanzen gelten. Schlüssel sind HMAC-Werte (keine E-Mail- oder IP-Adressen im Klartext).
 CREATE TABLE login_throttle (
     key text NOT NULL,
