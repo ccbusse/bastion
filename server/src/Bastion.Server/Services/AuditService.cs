@@ -79,7 +79,7 @@ public sealed class AuditService(IDbContextFactory<BastionDb> dbFactory, Bastion
 
     /// <summary>
     /// Schreibt einen Audit-Eintrag. In einer ändernden Anfrage wird er gesammelt und zusammen mit deren Änderungen in
-    /// derselben Transaktion geschrieben (Sicherheitsanalyse F-02); sonst (lesende Anfragen, Hintergrunddienste) sofort.
+    /// derselben Transaktion geschrieben; sonst (lesende Anfragen, Hintergrunddienste) sofort.
     /// </summary>
     public async Task Log(AuditEntry entry)
     {

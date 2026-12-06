@@ -3,7 +3,7 @@
 //   node tests/backup/verify.mjs compare DATEI   Stand nach der Wiederherstellung vergleichen
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { signedIn } from '../security/lib/state.mjs';
+import { signedIn } from '../common/lib/state.mjs';
 
 const [mode, file] = process.argv.slice(2);
 const accounts = ['A', 'ED', 'VW', 'ED2'];

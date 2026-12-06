@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Schreibt die Bastion-Images in einer Compose-Datei per Digest fest (Sicherheitsanalyse F-01).
+# Schreibt die Bastion-Images in einer Compose-Datei per Digest fest.
 #   scripts/pin-images.sh <compose.yml> <Verzeichnis mit digest-*.txt> <Ausgabe>
 # digest-<name>.txt enthält je eine Zeile "ghcr.io/<owner>/<name>:<version>@sha256:<digest>" (vom Release-Workflow).
 # Ergebnis: statt "${BASTION_REGISTRY:-…}/<name>:${BASTION_VERSION:-…}" steht die feste Referenz mit Digest. Docker startet

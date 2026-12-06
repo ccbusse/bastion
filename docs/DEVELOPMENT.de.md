@@ -18,7 +18,7 @@ Caddy (TLS 1.2+/1.3, HTTP/2)  ──►  Bastion API (ASP.NET Core) ──►  P
 | `server/` | API in C# (.NET 10, ASP.NET Core, Entity Framework Core), SQL-Migrationen unter `src/Bastion.Server/Data/Migrations/`, Unit-Tests unter `tests/` |
 | `caddy/` | Reverse-Proxy (eigenes Debian-Image, Caddyfile) |
 | `backup/` | Automatisches, verschlüsseltes Datenbank-Backup (pg_dump + age) und Wiederherstellung |
-| `scripts/` | `release.sh`: neue Version vorbereiten (siehe Entwicklung); `security-scan.sh`: lokaler Sicherheits-Scan |
+| `scripts/` | `release.sh`: neue Version vorbereiten (siehe Entwicklung) |
 | `web/` | React-Client, Kryptografie unter `web/src/lib/crypto/` |
 | `branding/` | Logo (hell/dunkel, Icon und Wortmarke) |
 | `docs/SECURITY.md` | Sicherheitskonzept, BSI-Bezug, bekannte Grenzen |
@@ -47,17 +47,6 @@ Web-Client (in `web/`) mit Vite-Proxy auf Port 3000:
 ```bash
 npm install && npm run dev
 ```
-
-### Sicherheitsprüfung
-
-Die Sicherheits-Regressionstests (`tests/security/`, Angriffe aus allen Rollen gegen eine isolierte Instanz) laufen in der CI bei jedem Commit; Aufbau und Ausführung beschreibt [tests/security/README.md](../tests/security/README.md). Darüber hinaus prüft `scripts/security-scan.sh` lokal alles auf einmal: statische Code-Analyse (Semgrep, Sicherheitsregeln des .NET-Compilers), Geheimnisse in der Git-Historie, bekannte Schwachstellen in Abhängigkeiten und Images, die Sicherheitstests und Angriffe von außen mit OWASP ZAP (ohne Anmeldung und als Tenant-Admin). Benötigt werden nur Docker und Node.js 24, die Werkzeuge laufen als Container.
-
-```bash
-bash scripts/security-scan.sh                    # komplett, ca. 20 Minuten
-SKIP_DYNAMIC=1 bash scripts/security-scan.sh     # ohne Testinstanz, ca. 10 Minuten
-```
-
-Die Ergebnisse landen in `security-reports/<Zeitpunkt>/zusammenfassung.md` (nicht im Repo). Geprüfte, beabsichtigte Treffer der .NET-Analyse stehen mit Begründung in `scripts/security-scan/ca-geprueft.txt`.
 
 ### Version
 

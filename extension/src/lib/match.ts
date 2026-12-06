@@ -16,7 +16,7 @@ export function originFromUrl(url?: string): string | null {
 }
 
 /**
- * Passt ein Eintrag zur Seite? Nur bei exakt gleicher Herkunft (Sicherheitsanalyse F-04):
+ * Passt ein Eintrag zur Seite? Nur bei exakt gleicher Herkunft:
  * - gleicher Host, ohne Subdomains: Unter vielen Domains können Dritte eigene Subdomains betreiben
  *   (Hosting-Anbieter, Kundenbereiche, übernommene DNS-Einträge), die sonst das Passwort erhielten;
  * - "www." ist eine eigene Herkunft und wird nicht gleichgesetzt;

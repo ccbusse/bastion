@@ -3,7 +3,7 @@
 #   Testdaten anlegen → Backup → Datenbank komplett verlieren → Wiederherstellung → Inhalt identisch, Anmeldung klappt.
 #   Außerdem: Backup ist verschlüsselt, falscher Schlüssel ändert nichts, laufende Anwendung blockiert die
 #   Wiederherstellung, Aufbewahrung löscht nur ältere Backups.
-# Voraussetzungen wie bei tests/security/run.sh (Docker, Node.js 24, npm ci in web/, Image bastion:latest).
+# Voraussetzungen: Docker, Node.js 24, npm ci in web/, Image bastion:latest.
 # Das Backup-Image wird gebaut. Die Instanz wird am Ende samt Volumes entfernt (KEEP=1 lässt sie stehen).
 set -euo pipefail
 
@@ -15,7 +15,7 @@ WORK=$(mktemp -d)
 ENV_FILE="$WORK/env"
 KEY="$WORK/key.txt"
 WRONG_KEY="$WORK/wrong.txt"
-COMPOSE=(docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yml -f tests/security/compose.test.yml)
+COMPOSE=(docker compose -p "$PROJECT" --env-file "$ENV_FILE" -f compose.yml -f tests/common/compose.test.yml)
 
 cleanup() {
   status=$?
@@ -77,8 +77,8 @@ echo "BACKUP_AGE_RECIPIENTS=$RECIPIENT" >> "$ENV_FILE"
 step "Instanz starten und Testdaten anlegen"
 "${COMPOSE[@]}" up -d --no-build bastion
 wait_health
-node web/node_modules/vite/bin/vite.js build --config tests/security/vite.crypto.config.mjs
-BASTION_INITIAL_ADMIN_PASSWORD="Init-$INITIAL" node tests/security/seed.mjs
+node web/node_modules/vite/bin/vite.js build --config tests/common/vite.crypto.config.mjs
+BASTION_INITIAL_ADMIN_PASSWORD="Init-$INITIAL" node tests/common/seed.mjs
 node tests/backup/verify.mjs record "$WORK/items.json"
 
 step "Backup-Dienst starten: erstes Backup sofort"
@@ -92,7 +92,7 @@ BEFORE=$(fingerprint)
 
 step "Backup ist verschlüsselt"
 "${COMPOSE[@]}" exec -T backup head -c 22 "$FIRST" | grep -q '^age-encryption.org/v1' || fail "Kein age-Format"
-if "${COMPOSE[@]}" exec -T backup grep -aqE 'sysadmin@sectest|audit_logs|CREATE TABLE' "$FIRST"; then fail "Klartext im Backup"; fi
+if "${COMPOSE[@]}" exec -T backup grep -aqE 'sysadmin@bastion.test|audit_logs|CREATE TABLE' "$FIRST"; then fail "Klartext im Backup"; fi
 
 step "Aufbewahrung: nur die neuesten BACKUP_KEEP=2 bleiben"
 # Zeitstempel im Dateinamen hat Sekundenauflösung

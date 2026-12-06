@@ -245,7 +245,7 @@ public sealed partial class SystemController(
 
     /// <summary>
     /// Aktiven Tenant setzen. Das Konto merkt sich den Wert als Standard für neue Anmeldungen; wechselt der Benutzer selbst,
-    /// gilt der Wechsel für seine aktuelle Sitzung, nicht für seine anderen Sitzungen (Sicherheitsanalyse F-06).
+    /// gilt der Wechsel für seine aktuelle Sitzung, nicht für seine anderen Sitzungen.
     /// </summary>
     private async Task SwitchTo(Guid userId, Guid? tenantId)
     {

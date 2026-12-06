@@ -17,7 +17,7 @@ Bastion is a zero-knowledge vault: the server must never see plain-text secrets 
 
 * keep all encryption and decryption in the browser (`web/src/lib/crypto/`, shared with the extension),
 * use the existing crypto primitives instead of adding new libraries or algorithms,
-* add or extend a test in `tests/security/` that proves the protection works (and fails without your change),
+* add or extend a test (`server/tests/`) that proves the protection works (and fails without your change),
 * explain the security reasoning in the pull request.
 
 ## Development setup
@@ -53,14 +53,11 @@ cd server && dotnet test
 cd web && npm ci && npm run typecheck && npm run build
 cd extension && npm ci && npm run typecheck && npm run build
 
-# Security regression tests (Docker; builds the image from your working tree)
-cd web && npm ci && cd .. && BUILD=1 bash tests/security/run.sh
-
-# Database backup and restore test (Docker)
+# Database backup and restore test (Docker; needs `npm ci` in web/ and the image bastion:latest)
 bash tests/backup/run.sh
 ```
 
-The security and backup tests start their own isolated Compose projects with random secrets and remove them afterwards; they do not touch a running installation. Details: [tests/security/README.md](tests/security/README.md).
+The backup test starts its own isolated Compose project with random secrets and removes it afterwards; it does not touch a running installation.
 
 ## Guidelines
 

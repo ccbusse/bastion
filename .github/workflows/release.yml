@@ -175,7 +175,7 @@ jobs:
         run: |
           set -euo pipefail
           pkg="bastion-$VERSION"
-          # Images per Digest festschreiben (Sicherheitsanalyse F-01): Ausgeliefert wird genau das geprüfte, signierte Image
+          # Images per Digest festschreiben: Ausgeliefert wird genau das geprüfte, signierte Image
           bash scripts/pin-images.sh compose.yml . compose.pinned.yml
           grep -q "/bastion:$VERSION@sha256:" compose.pinned.yml || { echo "::error::Digest für $VERSION fehlt in compose.yml"; exit 1; }
           mkdir -p "$pkg/docs"
@@ -205,7 +205,7 @@ jobs:
             cat digest-*.txt
             echo '```'
             echo
-            # Installation bzw. Aktualisierung: erst Skript und Prüfsummen laden, Signatur prüfen, dann ausführen (F-01)
+            # Installation bzw. Aktualisierung: erst Skript und Prüfsummen laden, Signatur prüfen, dann ausführen
             for s in install update; do
               [ "$s" = install ] && echo "### Installation" || echo "### Aktualisieren (im Ordner der Installation)"
               echo

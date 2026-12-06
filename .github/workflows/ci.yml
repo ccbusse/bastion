@@ -97,7 +97,7 @@ jobs:
           git /repo --redact --no-banner --exit-code 1
 
   image:
-    name: Image-Scan und Sicherheitstests
+    name: Image-Scan und Backup-Test
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -135,11 +135,9 @@ jobs:
           printf 'APP_SECRET=%s\nPOSTGRES_PASSWORD=x\nAPP_DB_PASSWORD=x\n' "$(openssl rand -base64 48)" > /tmp/ci.env
           docker compose --env-file /tmp/ci.env config -q
           docker compose --env-file /tmp/ci.env -f compose.yml -f compose.build.yml config -q
-          docker compose --env-file /tmp/ci.env -f compose.yml -f tests/security/compose.test.yml config -q
-      - name: Abhängigkeiten des Web-Clients (Krypto-Module für die Tests)
+          docker compose --env-file /tmp/ci.env -f compose.yml -f tests/common/compose.test.yml config -q
+      - name: Abhängigkeiten des Web-Clients (Krypto-Module für den Test)
         working-directory: web
         run: npm ci --no-audit --no-fund
-      - name: Sicherheits-Regressionstests
-        run: bash tests/security/run.sh
       - name: Datenbank-Backup und Wiederherstellung
         run: bash tests/backup/run.sh

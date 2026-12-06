@@ -10,10 +10,9 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 ## [2.13.1] – 2026-12-05
 
 ### Sicherheit
-Behebung der Lücken aus dem Penetrationstest vom 2026-12-05 (Übersicht in docs/SECURITY.md, Abschnitt 9):
-- P-01: Einen Ordner kann nur noch anlegen, wer ihn anschließend selbst sehen darf. Bisher konnte z. B. ein Abteilungs-Manager einen Unterordner in einem gesperrten Ordner anlegen; da sein Browser den Schlüssel erzeugt, kannte er ihn und hätte alles entschlüsseln können, was Berechtigte dort speichern. Gesperrte Ordner ohne eigene Zuweisung legen jetzt Tenant-Admins an; Strukturverwalter ohne Tresorrechte legen keine Ordner mehr an. Die Schaltfläche *Neuer Unterordner* erscheint nur noch, wo das möglich ist.
-- P-02: 2FA-Pflicht und Zustimmungspflicht für den Beitritt von System-Admins kann nur noch ein Tenant-Admin abschalten, nicht mehr jedes Konto mit dem Recht „Einstellungen verwalten“.
-- P-03: Der Vertrauensanker eines Kontos lässt sich nicht mehr mit einer übernommenen Sitzung allein ersetzen. Der Browser signiert den neuen Anker mit dem Kontoschlüssel, der Server prüft die Signatur.
+- Einen Ordner kann nur noch anlegen, wer ihn anschließend selbst sehen darf. Bisher konnte z. B. ein Abteilungs-Manager einen Unterordner in einem gesperrten Ordner anlegen; da sein Browser den Schlüssel erzeugt, kannte er ihn und hätte alles entschlüsseln können, was Berechtigte dort speichern. Gesperrte Ordner ohne eigene Zuweisung legen jetzt Tenant-Admins an; Strukturverwalter ohne Tresorrechte legen keine Ordner mehr an. Die Schaltfläche *Neuer Unterordner* erscheint nur noch, wo das möglich ist.
+- 2FA-Pflicht und Zustimmungspflicht für den Beitritt von System-Admins kann nur noch ein Tenant-Admin abschalten, nicht mehr jedes Konto mit dem Recht „Einstellungen verwalten“.
+- Der Vertrauensanker eines Kontos lässt sich nicht mehr mit einer übernommenen Sitzung allein ersetzen. Der Browser signiert den neuen Anker mit dem Kontoschlüssel, der Server prüft die Signatur.
 
 ## [2.13.0] – 2026-12-04
 
@@ -27,16 +26,15 @@ Behebung der Lücken aus dem Penetrationstest vom 2026-12-05 (Übersicht in docs
 - Browser-Erweiterung: zeigt GPG-Schlüssel an und kommt mit künftigen, ihr unbekannten Eintragstypen zurecht.
 
 ### Sicherheit
-Umsetzung der Sicherheitsanalyse vom 2026-12-04 und ihrer Nachprüfung (Übersicht in docs/SECURITY.md, Abschnitt 9):
-- F-01: Die `compose.yml` eines Releases legt alle Images per Digest fest; Docker startet damit genau das geprüfte und signierte Image. Die Prüfsummenliste `SHA256SUMS` wird im Release mit cosign signiert. Installation und Update laufen über `install.sh` bzw. das neue `update.sh`, die vor dem Ausführen selbst geprüft werden (siehe Betriebsanleitung) und ihrerseits die geladenen Dateien und die Signaturen aller Images prüfen. cosign ist dafür Pflicht.
-- F-02: Änderung und Audit-Eintrag gelingen oder scheitern gemeinsam. Jede ändernde Anfrage läuft in einer Datenbank-Transaktion, ihre Audit-Einträge werden darin unmittelbar vor dem Bestätigen geschrieben. Erwartete Fehler wie ein falsches Passwort werden weiterhin protokolliert, notfalls eigenständig nachgetragen.
-- F-03: Neu laden (F5) sperrt den Tresor wieder. Die mit 2.8.0 eingeführte verschlüsselte Ablage der entsperrten Schlüssel im Tab ist samt Server-Endpunkt entfernt; die Schlüssel liegen wieder nur im Arbeitsspeicher der geöffneten Seite.
-- F-04: Die Browser-Erweiterung füllt nur noch aus, wenn die Seite genau die im Eintrag gespeicherte Herkunft hat: Protokoll, Host und Port. `www.example.de` und `example.de` gelten nicht mehr als gleich, ein anderer Port ebenfalls nicht. Unmittelbar vor dem Ausfüllen wird die Seite in ihr selbst noch einmal mit dem Eintrag verglichen.
-- F-05: Der Suchbegriff der Tresorsuche steht nicht mehr in der Adresse (bisher `?q=`), sondern nur im Arbeitsspeicher der Seite. So landet er nicht in Browserverlauf, Screenshots oder Zugriffslogs. Er bleibt beim Wechsel zwischen Ordnern erhalten, nicht aber beim Neuladen.
-- F-06: Der aktive Tenant gilt je Sitzung statt je Konto. Wechselt ein System-Admin den Tenant in der Browser-Erweiterung, bleibt seine Web-Sitzung im bisherigen Tenant und umgekehrt; neue Anmeldungen starten im zuletzt gewählten. Wird einem System-Admin die Tenant-Rolle entzogen, ist der Tenant in keiner seiner Sitzungen mehr aktiv. Die Doku beschreibt die Erweiterung genauer: Sie ändert keine Einträge, schreibt aber Audit-Ereignisse und darf für System-Admins den Tenant der eigenen Sitzung wechseln.
-- F-07: `install.sh` schlägt nicht mehr vor, allen privaten Netzen als Proxy zu vertrauen (`private_ranges`), sondern verlangt die Adresse des Proxys und warnt bei großen Netzen. Caddy warnt beim Start, wenn `private_ranges` gesetzt ist.
-- F-08: `/api/health` nennt keine Version mehr, `/api/auth/status` nur noch die Hauptversion. Die genaue Version sehen angemeldete System-Admins in den Systemeinstellungen.
-- Rechte-Ansicht: Tenant-Administratoren werden überall mit der höchsten Stufe angezeigt, und Tresorrechte älterer gemischter Rollen fließen in die wirksame Stufe ein (Nachprüfung N-02).
+- Die `compose.yml` eines Releases legt alle Images per Digest fest; Docker startet damit genau das geprüfte und signierte Image. Die Prüfsummenliste `SHA256SUMS` wird im Release mit cosign signiert. Installation und Update laufen über `install.sh` bzw. das neue `update.sh`, die vor dem Ausführen selbst geprüft werden (siehe Betriebsanleitung) und ihrerseits die geladenen Dateien und die Signaturen aller Images prüfen. cosign ist dafür Pflicht.
+- Änderung und Audit-Eintrag gelingen oder scheitern gemeinsam. Jede ändernde Anfrage läuft in einer Datenbank-Transaktion, ihre Audit-Einträge werden darin unmittelbar vor dem Bestätigen geschrieben. Erwartete Fehler wie ein falsches Passwort werden weiterhin protokolliert, notfalls eigenständig nachgetragen.
+- Neu laden (F5) sperrt den Tresor wieder. Die mit 2.8.0 eingeführte verschlüsselte Ablage der entsperrten Schlüssel im Tab ist samt Server-Endpunkt entfernt; die Schlüssel liegen wieder nur im Arbeitsspeicher der geöffneten Seite.
+- Die Browser-Erweiterung füllt nur noch aus, wenn die Seite genau die im Eintrag gespeicherte Herkunft hat: Protokoll, Host und Port. `www.example.de` und `example.de` gelten nicht mehr als gleich, ein anderer Port ebenfalls nicht. Unmittelbar vor dem Ausfüllen wird die Seite in ihr selbst noch einmal mit dem Eintrag verglichen.
+- Der Suchbegriff der Tresorsuche steht nicht mehr in der Adresse (bisher `?q=`), sondern nur im Arbeitsspeicher der Seite. So landet er nicht in Browserverlauf, Screenshots oder Zugriffslogs. Er bleibt beim Wechsel zwischen Ordnern erhalten, nicht aber beim Neuladen.
+- Der aktive Tenant gilt je Sitzung statt je Konto. Wechselt ein System-Admin den Tenant in der Browser-Erweiterung, bleibt seine Web-Sitzung im bisherigen Tenant und umgekehrt; neue Anmeldungen starten im zuletzt gewählten. Wird einem System-Admin die Tenant-Rolle entzogen, ist der Tenant in keiner seiner Sitzungen mehr aktiv. Die Doku beschreibt die Erweiterung genauer: Sie ändert keine Einträge, schreibt aber Audit-Ereignisse und darf für System-Admins den Tenant der eigenen Sitzung wechseln.
+- `install.sh` schlägt nicht mehr vor, allen privaten Netzen als Proxy zu vertrauen (`private_ranges`), sondern verlangt die Adresse des Proxys und warnt bei großen Netzen. Caddy warnt beim Start, wenn `private_ranges` gesetzt ist.
+- `/api/health` nennt keine Version mehr, `/api/auth/status` nur noch die Hauptversion. Die genaue Version sehen angemeldete System-Admins in den Systemeinstellungen.
+- Rechte-Ansicht: Tenant-Administratoren werden überall mit der höchsten Stufe angezeigt, und Tresorrechte älterer gemischter Rollen fließen in die wirksame Stufe ein.
 
 ### Hinweise zum Update
 - Aktualisieren ab jetzt mit `update.sh` (siehe Betriebsanleitung, *Aktualisieren*): Es lädt die `compose.yml` des Releases mit per Digest festgelegten Images, prüft sie, erstellt ein Backup und startet neu. `BASTION_VERSION` in `.env` wird nicht mehr verwendet. Eigene Änderungen an `compose.yml` (außer dem Caddyfile) aus der gesicherten Kopie nachziehen.
@@ -237,7 +235,7 @@ Umsetzung der Sicherheitsanalyse vom 2026-12-04 und ihrer Nachprüfung (Übersic
 ## [1.0.0] – 2026-10-27
 
 ### Neu
-- Erste stabile Version: Sicherheitsaudit umgesetzt, Browser-Erweiterung (Chrome Web Store) mit Suchbereich nach Abteilung und Ordner.
+- Erste stabile Version: Härtung von Schlüsselverteilung und Rechten, Browser-Erweiterung (Chrome Web Store) mit Suchbereich nach Abteilung und Ordner.
 
 ## [0.2.0] – 2026-10-23
 

@@ -16,7 +16,7 @@ const state = { users: {}, tenants: {} };
 const remember = (key, a, extra = {}) => (state.users[key] = { email: a.email, password: a.password, ...extra });
 
 // ---------- System-Admin ----------
-const S = new Actor('sysadmin@sectest.test', pw('S'));
+const S = new Actor('sysadmin@bastion.test', pw('S'));
 ok(await S.post('/auth/setup/login', { username: 'admin', password: initial }), 'setup login');
 ok(await S.post('/auth/setup/complete', { ...(await C.createAccount(S.password, null)).bundle, email: S.email, name: 'Sys Admin' }), 'setup complete');
 await S.unlock();
@@ -62,8 +62,8 @@ async function makeItem(a, folder, name, password) {
 
 // ---------- Zweiter System-Admin (Empfänger der Hinweise an andere System-Admins) ----------
 {
-  const inv = ok(await S.post('/system/admins', { email: 'sysadmin2@sectest.test', name: 'S2' }), 'invite S2');
-  const { a, publicKey } = await acceptInvite('sysadmin2@sectest.test', inv.inviteUrl, 'S2');
+  const inv = ok(await S.post('/system/admins', { email: 'sysadmin2@bastion.test', name: 'S2' }), 'invite S2');
+  const { a, publicKey } = await acceptInvite('sysadmin2@bastion.test', inv.inviteUrl, 'S2');
   ok(await S.post(`/users/${inv.userId}/confirm`, { fingerprint: await C.fingerprint(publicKey) }), 'confirm S2');
   remember('S2', a, { id: inv.userId });
 }

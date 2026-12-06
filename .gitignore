@@ -6,4 +6,3 @@ server/public/
 .DS_Store
 *.tsbuildinfo
 dist-tool/
-security-reports/

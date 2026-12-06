@@ -4,7 +4,7 @@
 #   cd bastion && curl -fsSL https://github.com/ccbusse/bastion/releases/latest/download/update.sh | bash
 #
 # Vorher im Changelog die Abschnitte aller Versionen seit der installierten lesen, besonders "Hinweise zum Update".
-# Die Images stehen per Digest in compose.yml (Sicherheitsanalyse F-01); BASTION_VERSION in .env wird nicht mehr verwendet.
+# Die Images stehen per Digest in compose.yml; BASTION_VERSION in .env wird nicht mehr verwendet.
 #
 # Einstellungen über die Umgebung (alle optional):
 #   BASTION_DIR          Ordner der Installation (Standard: aktueller Ordner)
@@ -30,7 +30,7 @@ download() { # download URL ZIEL
   else fail "curl oder wget wird benötigt."; fi
 }
 
-# ---------- Herkunft prüfen (Sicherheitsanalyse F-01; gleich wie in install.sh) ----------
+# ---------- Herkunft prüfen (gleich wie in install.sh) ----------
 SIG_IDENTITY='^https://github\.com/ccbusse/bastion/\.github/workflows/release\.yml@refs/(tags/v[0-9]+\.[0-9]+\.[0-9]+|heads/master)$'
 SIG_ISSUER=https://token.actions.githubusercontent.com
 is_yes() { [[ $(printf %s "${1:-}" | tr "[:upper:]" "[:lower:]") =~ ^(j|ja|y|yes)$ ]]; }

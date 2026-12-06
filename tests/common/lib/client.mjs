@@ -1,4 +1,4 @@
-// Testclient: bildet den Browser-Client nach (gleiche Krypto-Module wie der Web-Client, siehe build-crypto.mjs).
+// Testclient: bildet den Browser-Client nach (gleiche Krypto-Module wie der Web-Client, siehe vite.crypto.config.mjs).
 // Läuft ausschließlich gegen eine Testinstanz (Standard: http://127.0.0.1:13000, siehe compose.test.yml).
 import * as C from '../.build/crypto.mjs';
 

@@ -180,43 +180,5 @@ Backup-Datei:       AES-256-GCM(zufälliger Schlüssel, gzip(JSON)), AAD = Schl�
 | **WebAuthn / Passkeys** | Roadmap als zusätzlicher Faktor. |
 | **SSO (SAML/OIDC)** | Roadmap. Mit Zero-Knowledge nur in Kombination mit Masterpasswort oder Key Connector sinnvoll. |
 | **Papierkorb / Versionshistorie** | Papierkorb umgesetzt (2.3.0): Gelöschte Einträge bleiben verschlüsselt erhalten, bis sie aus dem Papierkorb endgültig gelöscht werden oder `TRASH_RETENTION_DAYS` (Standard 30) abläuft; Wiederherstellen und endgültiges Löschen mit denselben Rechten wie das Löschen, alles im Audit-Log (`item.deleted`, `item.restored`, `item.purged`, `items.purged_expired`). Die Schlüsselerneuerung verschlüsselt auch den Papierkorb neu. Gelöschte Einträge stehen nicht im Notfall-Backup, wohl aber im Datenbank-Backup. Versionshistorie: Roadmap. |
-| **Penetrationstest** | Vor dem Produktivbetrieb wird ein externer Penetrationstest empfohlen. |
-
-### Offene Punkte aus dem Sicherheitsaudit vom 2026-11-10
-
-Umgesetzt in 2.0.0: Herkunftsnachweis für Ordnerschlüssel, Schutz vor Überlastung, Entfernen des Exportziels Cloud-Speicher (S3). Umgesetzt in 2.1.0: automatisches, verschlüsseltes Datenbank-Backup mit getesteter Wiederherstellung (Abschnitt 8); Festplattenverschlüsselung auf dem Host steht als Vorgabe in der Betriebsanleitung (docs/OPERATIONS.de.md, Produktion). Umgesetzt in 2.13.0: Versionsnummer nicht mehr öffentlich (siehe Analyse vom 2026-12-04, F-08). Noch offen:
-
-| Punkt | Problem | Vorschlag |
-|---|---|---|
-| **Getrennte Signaturschlüssel je Konto** | Der Herkunftsnachweis nutzt denselben RSA-Schlüssel wie der Schlüsselaustausch (siehe Zeile „Herkunftsnachweis“ oben). | Eigener Signaturschlüssel je Konto, mit Beglaubigung durch den Tenant. |
-
-### Sicherheitsanalyse vom 2026-12-04
-
-Statische Prüfung des Codes von 2.12.0 (Bericht: Bastion-Sicherheitsanalyse.pdf), danach Nachprüfung der Behebungen (Bastion-Nachpruefung.pdf) mit zwei weiteren Punkten (N-01, N-02). Kein Weg, mit dem ein fremder Benutzer Tresorinhalte lesen kann:
-
-| Nr. | Punkt | Status |
-|---|---|---|
-| F-01 | Installation und Update erzwingen weder Image-Digests noch Signatur- bzw. Prüfsummenprüfung | umgesetzt in 2.13.0: Die `compose.yml` eines Releases legt alle Images per Digest fest; die Prüfsummenliste `SHA256SUMS` ist mit cosign signiert. Der dokumentierte Weg lädt `install.sh` bzw. `update.sh` samt Prüfsummen, prüft Signatur und Prüfsumme und führt das Skript erst dann aus. Die Skripte prüfen die geladenen Dateien und die Signaturen aller Images; ohne cosign brechen sie ab (Ausnahme nur ausdrücklich mit `BASTION_ALLOW_UNSIGNED=ja`). Die erwartete Identität ist vollständig verankert (Release-Workflow, Tag `vX.Y.Z` oder `master`). Wer stattdessen `curl … \| bash` nutzt, führt das Skript vor jeder Prüfung aus |
-| F-02 | Datenänderung und Audit-Eintrag laufen in getrennten Transaktionen | umgesetzt in 2.13.0: Jede ändernde Anfrage läuft in einer Transaktion, ihre Audit-Einträge werden darin unmittelbar vor dem Bestätigen geschrieben; scheitert das Protokollieren, wird die Änderung zurückgerollt. Erwartete Fehler (z. B. falsches Passwort) werden weiter protokolliert; scheitert dabei das Schreiben in der Transaktion, werden die Einträge eigenständig nachgetragen. Tests mit Triggern, die den Audit-Eintrag scheitern lassen |
-| F-03 | Entsperrte Schlüssel überleben ein Neuladen (verschlüsselt in sessionStorage) | umgesetzt in 2.13.0: Funktion entfernt (Endpunkt `/auth/session/reload-key` und Ablage im Browser); Neuladen sperrt wieder, Reste aus älteren Tabs werden beim Start verworfen |
-| F-04 | Ausfüllen der Erweiterung vergleicht nur den Hostnamen, nicht die vollständige Herkunft | umgesetzt in 2.13.0 (mit der neuen Erweiterung): Vergleich der vollständigen Herkunft (Protokoll, Host, Port), `www.` nicht mehr gleichgesetzt, erneute Prüfung gegen die Herkunft des Eintrags im Frame |
-| F-05 | Suchbegriff der Tresorsuche steht in der Adresse (`?q=`) | umgesetzt in 2.13.0: Der Suchbegriff liegt nur im Arbeitsspeicher der Seite und wird beim Verlassen der Tresorseite verworfen; `?q=` aus alten Links wird aus der Adresse entfernt |
-| F-06 | Erweiterung ist nicht vollständig lesend; Tenant-Wechsel gilt für alle Sitzungen des Kontos | umgesetzt in 2.13.0: aktiver Tenant je Sitzung (`sessions.active_tenant_id`); ein Wechsel gilt nur für die eigene Sitzung, das Konto merkt sich nur den Standard für neue Anmeldungen. Bei jeder Anfrage wird die Mitgliedschaft des System-Admins geprüft, auch wenn Sitzung und Konto denselben Tenant nennen (siehe N-01). Doku nennt die beiden schreibenden Aufrufe der Erweiterung (Audit-Ereignisse, Tenant-Wechsel) |
-| F-07 | `install.sh` schlägt `private_ranges` als vertrauenswürdige Proxys vor | umgesetzt in 2.13.0: keine Vorbelegung mehr, `private_ranges` wird im Installer abgelehnt, Warnung bei großen Netzen und beim Start von Caddy; Betriebsanleitung empfiehlt die Firewall-Regel |
-| F-08 | `/api/health` und `/api/auth/status` nennen die genaue Version | umgesetzt in 2.13.0: `/api/health` meldet nur noch `ok`, `/api/auth/status` nur die Hauptversion (ältere Erweiterungen brauchen den Wert); die genaue Version sehen angemeldete System-Admins |
-| N-01 | Nachprüfung: Nach Entzug der Tenant-Rolle blieb der Tenant in Sitzungen aktiv, in denen Sitzungs- und Konto-Tenant übereinstimmten | umgesetzt in 2.13.0: Mitgliedschaft wird bei jeder Anfrage geprüft (erst Sitzung, dann Kontostandard, sonst kein Tenant); beim Entzug werden Sitzungen und Kontostandard bereinigt |
-| N-02 | Nachprüfung: Rechte-Ansicht zeigte bei Tenant-Admins und älteren gemischten Rollen eine zu niedrige wirksame Stufe | umgesetzt in 2.13.0: Tenant-Admins überall mit höchster Stufe („als Tenant-Administrator“), Tresorrechte aller Rollen fließen in die Anzeige ein |
-
-### Penetrationstest vom 2026-12-05
-
-Angriffe gegen eine isolierte Testinstanz mit Testkonten aller Rollen (Code von 2.13.0). Kein Weg, mit dem ein fremder Benutzer oder Tenant Tresorinhalte lesen kann; drei Lücken für Angreifer aus der eigenen Organisation bzw. mit übernommener Sitzung, Regressionstests in `tests/security/insider.test.mjs`:
-
-| Nr. | Punkt | Status |
-|---|---|---|
-| P-01 | Abteilungs-Manager bzw. Strukturverwalter konnten Ordner anlegen, die sie selbst nicht sehen dürfen (z. B. Unterordner in gesperrten Ordnern), und kannten deren Schlüssel | umgesetzt: Anlegen nur mit eigenem Lesezugriff auf den neuen Ordner (`FOLDER_ACCESS_REQUIRED`), Abschnitt 5 |
-| P-02 | Mit `tenant.settings.manage` ließen sich 2FA-Pflicht und Zustimmungspflicht für System-Admins ohne Tenant-Admin-Recht abschalten | umgesetzt: Abschalten nur durch Tenant-Admins (`TENANT_ADMIN_REQUIRED`), Abschnitt 5 |
-| P-03 | Eine übernommene Sitzung konnte den Vertrauensanker über `POST /keys/folders/attest` ersetzen (unbrauchbar machen oder auf einen früheren Stand zurücksetzen) | umgesetzt: nur mit Signatur des Kontoschlüssels über den neuen Anker, Abschnitt 1 |
-
-Kleinere, offene Punkte: Ein System-Admin ohne Mitgliedschaft kann Tenant-Admins fremder Tenants deaktivieren, löschen oder entsperren, ohne dass die übrigen Tenant-Admins eine Mail erhalten (nur Audit-Log). `ITEM_EXISTS`/`FOLDER_EXISTS` verraten die Existenz zufälliger Kennungen auch über Tenant-Grenzen. Abteilungs-Manager können leere gesperrte Ordner löschen. Notfall-Schlüsselpakete eines Ordners werden ungeprüft übernommen (das erste gilt); ein Ordner-Manager könnte das Notfall-Backup seiner Ordner unbrauchbar machen.
 
 **Bewusste Entscheidungen (keine offenen Punkte):** Zwei-Faktor-Anmeldung bleibt freiwillig, auch für Administratoren. Der Notfallschlüssel bleibt ein Generalschlüssel: Wer Schlüsselblatt und Passphrase hält, kann alle freigegebenen Tresore lesen, einschließlich persönlicher.

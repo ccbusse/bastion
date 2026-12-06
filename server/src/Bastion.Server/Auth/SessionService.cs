@@ -87,7 +87,7 @@ public sealed class SessionService(BastionDb db, AppConfig config, CryptoUtil cr
 
     /// <summary>
     /// Aktiver Tenant eines System-Admins für diese Anfrage. Bei jeder Anfrage gegen die aktuelle Mitgliedschaft geprüft
-    /// (Rollenzuweisung auf Tenant-Ebene), damit ein entzogener Tenant in keiner Sitzung weiterlebt (Nachprüfung N-01):
+    /// (Rollenzuweisung auf Tenant-Ebene), damit ein entzogener Tenant in keiner Sitzung weiterlebt:
     /// zuerst der Tenant der Sitzung, sonst der Standard des Kontos, sonst keiner. Der Wert wird nur im Speicher gesetzt
     /// und für EF als unverändert markiert, damit er nie über ein späteres SaveChanges ins Konto gelangt.
     /// </summary>

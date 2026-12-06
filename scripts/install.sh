@@ -63,7 +63,7 @@ download() { # download URL ZIEL
   else fail "curl oder wget wird benötigt."; fi
 }
 
-# ---------- Herkunft prüfen (Sicherheitsanalyse F-01) ----------
+# ---------- Herkunft prüfen ----------
 # Jede geladene Datei muss zur Prüfsummenliste SHA256SUMS des Releases passen, und diese Liste sowie alle Images müssen
 # vom Release-Workflow dieses Repositorys signiert sein (cosign, Pflicht). Die Images sind in
 # compose.yml ohnehin per Digest festgelegt: Ein nachträglich ausgetauschtes Image würde nicht gestartet.

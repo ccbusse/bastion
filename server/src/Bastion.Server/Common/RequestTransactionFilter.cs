@@ -6,7 +6,7 @@ namespace Bastion.Server.Common;
 
 /// <summary>
 /// Jede ändernde Anfrage (alles außer GET, HEAD, OPTIONS) läuft in einer Datenbank-Transaktion, und ihre Audit-Einträge
-/// werden in derselben Transaktion geschrieben (Sicherheitsanalyse F-02): Gelingt das Protokollieren nicht, wird auch die
+/// werden in derselben Transaktion geschrieben: Gelingt das Protokollieren nicht, wird auch die
 /// Änderung zurückgerollt, statt ohne Eintrag im Audit-Log bestehen zu bleiben.
 /// - Erfolg und erwartete Fehler (<see cref="ApiException"/>, z. B. falsches Passwort): Audit-Einträge schreiben, dann
 ///   bestätigen. Änderungen vor einem erwarteten Fehler bleiben wie bisher erhalten (z. B. Zähler für Fehlversuche).

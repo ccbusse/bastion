@@ -5,7 +5,7 @@ import { useStructure, useVaultItems } from './vault';
 
 /**
  * Suchbegriff der Tresorsuche, nur im Arbeitsspeicher dieser Seite. Bewusst nicht in der Adresse: Sonst stünde er in
- * Browserverlauf, Sitzungswiederherstellung, Screenshots und nach einem Neuladen im Zugriffslog (Sicherheitsanalyse F-05).
+ * Browserverlauf, Sitzungswiederherstellung, Screenshots und nach einem Neuladen im Zugriffslog.
  * Eintragsliste und Seitenleiste lesen denselben Wert; die Tresorseite leert ihn, wenn sie verlassen wird.
  */
 let current = '';

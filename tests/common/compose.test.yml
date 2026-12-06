@@ -1,7 +1,7 @@
-# Zusatzkonfiguration NUR für die Sicherheitstests (nie produktiv verwenden):
+# Zusatzkonfiguration NUR für automatische Tests (nie produktiv verwenden):
 # - App direkt auf 127.0.0.1:13000 (ohne Caddy), damit jede simulierte Person eine eigene IP (X-Forwarded-For) nutzen kann
 # - ohne Secure-Cookies (HTTP)
-# - host.docker.internal zeigt auf den Testrechner, auf dem die Gegenstellen (WebDAV, SMTP) der Tests laufen
+# - host.docker.internal zeigt auf den Testrechner (für Gegenstellen wie WebDAV oder SMTP)
 # - BASTION_TEST_IMAGE: eigener Image-Name für die Tests, damit ein lokal genutztes bastion:latest nicht überschrieben wird
 services:
   migrate:
