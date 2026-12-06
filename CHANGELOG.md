@@ -7,6 +7,8 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+## [2.14.0] – 2026-12-06
+
 ### Sicherheit
 - **Schlüsselrotation und parallele Zugriffe:** Jeder Ordner führt eine Schlüsselgeneration (`folders.key_version`, Migration `0011_folder_key_version`). Beim Schreiben von Einträgen, Verteilen von Ordnerschlüsseln und Hochladen von Notfall-Schlüsselpaketen werden die Ordnerzeilen serialisiert und die verwendete Generation geprüft. Ein noch offener Browser-Tab mit älterem Schlüssel erhält `409 FOLDER_KEY_CHANGED`, lädt den aktuellen Schlüssel nach und verschlüsselt automatisch neu.
 - **Audit-Log-Prüfung:** Fehlt die gespeicherte Grundlinie (`audit.baseline`), obwohl Einträge ohne HMAC vorliegen, schlägt die Kettenprüfung mit `BASELINE_MISSING` fehl und legt keine neue Grundlinie automatisch an; beschädigte Grundlinien liefern `BASELINE_INVALID`.
