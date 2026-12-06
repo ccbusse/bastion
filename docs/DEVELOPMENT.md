@@ -20,7 +20,7 @@ Caddy (TLS 1.2+/1.3, HTTP/2)  ──►  Bastion API (ASP.NET Core) ──►  P
 | `extension/` | Browser extension (Chromium, Manifest V3) |
 | `caddy/` | Reverse proxy (own Debian image, Caddyfile) |
 | `backup/` | Automatic encrypted database backup (pg_dump + age) and restore |
-| `scripts/` | `install.sh` (installation), `release.sh` (prepare a new version) |
+| `scripts/` | `install.sh` (installation), `release.sh` (prepare a new version), `security-scan.sh` (local security scan) |
 | `tests/` | Security regression tests and the backup/restore test |
 | `branding/` | Logo (light/dark, icon and wordmark) |
 | `docs/SECURITY.md` | Security concept, BSI reference, known limits (German) |
@@ -49,6 +49,17 @@ Web client (in `web/`) with Vite proxy to port 3000:
 ```bash
 npm install && npm run dev
 ```
+
+### Security checks
+
+The security regression tests (`tests/security/`, attacks from every role against an isolated instance) run in CI on every commit; see [tests/security/README.md](../tests/security/README.md). In addition, `scripts/security-scan.sh` checks everything locally in one go: static code analysis (Semgrep, the .NET compiler's security rules), secrets in the Git history, known vulnerabilities in dependencies and images, the security tests, and external attacks with OWASP ZAP (anonymous and as tenant admin). It only needs Docker and Node.js 24; the tools run as containers.
+
+```bash
+bash scripts/security-scan.sh                    # full run, about 20 minutes
+SKIP_DYNAMIC=1 bash scripts/security-scan.sh     # without test instance, about 10 minutes
+```
+
+Results go to `security-reports/<timestamp>/zusammenfassung.md` (not in the repository). Reviewed, intentional findings of the .NET analysis are listed with their reasons in `scripts/security-scan/ca-geprueft.txt`.
 
 ### Version
 

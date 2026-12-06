@@ -1,0 +1,9 @@
+# Geprüfte, beabsichtigte Treffer der .NET-Sicherheitsanalyse (security-scan.sh). Je Zeile: Datei und Regel, wie im Bericht.
+# Neue Zeilen nur nach Prüfung des Codes eintragen, mit Begründung.
+#
+# Migrator: SQL der Migrationen aus festen Dateien; Rollenname/Passwort aus der Server-Konfiguration, mit Ident()/Literal() gequotet
+Migrator.cs
+# TOTP: HMAC-SHA1 ist von RFC 6238 vorgegeben (Authenticator-Apps)
+warning CA5350: "Code" verwendet einen schwachen kryptografischen Algorithmus: HMACSHA1
+# SMTP: Mindestens TLS 1.2 ist gewollt (kein Rückfall auf ältere Versionen)
+MailService.cs(32,
