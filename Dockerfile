@@ -26,7 +26,7 @@ RUN npm run build \
 # ---------- Server bauen (C#, .NET 10) ----------
 # Das SDK-Image dient nur zum Kompilieren. Der Server wird "self-contained" veröffentlicht (Laufzeit im Paket) und läuft
 # auf demselben Debian-Basisimage wie Datenbank und Reverse-Proxy; Microsoft bietet für .NET 10 keine Debian-Images an.
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:8c6edfb26c85153f236d26efebd9ad349aec403583f343f201ee67838b23658d AS server-build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble@sha256:cf3f65c82e25016f002204a1940137934f5a368b4fa7084b6b744b08a4832eff AS server-build
 ENV DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 WORKDIR /build/server
 COPY server/global.json server/Directory.Build.props ./
