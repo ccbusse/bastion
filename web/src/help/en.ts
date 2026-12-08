@@ -278,6 +278,9 @@ export const articlesEn: Article[] = [
       { tip: 'Turn off inheritance for confidential folders (e.g. “Salaries”). Then only directly authorized users and tenant admins have access.' },
       { h: 'Granting access' },
       { p: 'Use **Permissions** on a department or folder to give users an access level (viewer, reader, editor, manager) for exactly that level. The folder key is distributed to new members automatically.' },
+      { h: 'Moving' },
+      { p: 'Tenant admins can use **Move** to move a folder with all subfolders and items to another department or below another folder. Access then follows the new location: users authorized for the target department receive the folder key automatically, users authorized for the previous department lose access. Permissions granted directly on the folder are kept.' },
+      { tip: 'Anyone who loses access through the move knows the previous key. Bastion therefore renews the affected folder keys right afterwards.' },
       { h: 'Deleting' },
       { list: [
         'A department can only be deleted when it is empty.',

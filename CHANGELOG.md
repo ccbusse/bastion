@@ -7,6 +7,9 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+### Neu
+- Ordner verschieben (*Abteilungen & Ordner → Verschieben*, nur Tenant-Admins): Ein Ordner wandert samt Unterordnern und Einträgen in eine andere Abteilung oder unter einen anderen Ordner. Die Rechte richten sich danach nach dem neuen Ort: Berechtigte der Zielabteilung erhalten den Ordnerschlüssel automatisch, wer den Zugriff verliert, verliert auch die Schlüssel, und die betroffenen Ordnerschlüssel werden direkt im Anschluss erneuert. Direkt am Ordner vergebene Rechte bleiben erhalten. Im Audit-Log als `folder.moved`.
+
 ## [2.14.0] – 2026-12-06
 
 ### Sicherheit

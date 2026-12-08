@@ -255,6 +255,14 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
         };
         await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
         {
+            if (parent is not null)
+            {
+                // Elternordner geteilt sperren: Ein paralleles Verschieben wartet bzw. wird hier bemerkt, sonst entstünde
+                // ein Unterordner in der alten Abteilung mit Schlüsseln für die dort (nicht mehr) Berechtigten
+                await db.Database.ExecuteSqlAsync($"SELECT 1 FROM folders WHERE id = {parent.Id} FOR SHARE");
+                var current = await db.Folders.AsNoTracking().Where(f => f.Id == parent.Id).Select(f => (Guid?)f.DepartmentId).FirstOrDefaultAsync();
+                if (current != dept.Id) throw ApiException.Conflict("FOLDER_MOVED");
+            }
             db.Folders.Add(folder);
             db.FolderKeys.AddRange(keys);
             await SaveUnique();
@@ -438,6 +446,105 @@ public sealed class StructureController(BastionDb db, PermissionService perms, A
         // PruneKeys kann die Rotationsmarkierung gesetzt haben: aktuellen Stand liefern
         if (inheritChanged) await db.Entry(folder).ReloadAsync();
         return folder;
+    }
+
+    /// <summary>Ordner samt aller Unterordner (aktueller Stand aus der Datenbank).</summary>
+    private async Task<HashSet<Guid>> Subtree(Guid tenantId, Guid rootId)
+    {
+        var all = await perms.FolderMap(tenantId);
+        var children = all.Values.Where(f => f.ParentId is not null).ToLookup(f => f.ParentId!.Value);
+        var result = new HashSet<Guid> { rootId };
+        var queue = new Queue<Guid>([rootId]);
+        while (queue.Count > 0)
+            foreach (var c in children[queue.Dequeue()])
+                if (result.Add(c.Id)) queue.Enqueue(c.Id);
+        return result;
+    }
+
+    /// <summary>
+    /// Verschiebt einen Ordner samt Unterordnern und Einträgen in eine andere Abteilung (optional unter einen Elternordner).
+    /// Nur für Tenant-Admins: Die Rechte ergeben sich danach aus dem neuen Ort, das kann Zugriff in beide Richtungen ändern.
+    /// Die Schlüssel sind nicht an die Abteilung gebunden; wer den Zugriff verliert, verliert seine Schlüssel (der Ordner wird
+    /// zur Erneuerung markiert), neu Berechtigte erhalten sie über die Schlüsselverteilung aus dem Browser eines Schlüsselhalters.
+    /// </summary>
+    [Ok200, HttpPost("folders/{id}/move")]
+    public async Task<object> MoveFolder(Guid id, FolderMoveDto input)
+    {
+        var tenantId = TenantOf();
+        var ctx = await perms.ForUser(Auth.User);
+        if (!ctx.IsTenantAdmin) throw ApiException.Forbidden();
+        Folder folder;
+        Department dept;
+        Folder? parent;
+        List<Guid> ids;
+        int items;
+        int removedKeys;
+        await using (var tx = await db.Database.BeginOrJoinTransactionAsync())
+        {
+            // Verschiebungen eines Tenants nacheinander: Zwei parallele Verschiebungen könnten sonst einen Zyklus bilden
+            var lockKey = $"bastion:folder-move:{tenantId}";
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({lockKey}, 0))");
+            folder = await db.Folders.AsNoTracking().FirstOrDefaultAsync(f => f.Id == id && f.TenantId == tenantId) ?? throw ApiException.NotFound("FOLDER_NOT_FOUND");
+            dept = await db.Departments.AsNoTracking().FirstOrDefaultAsync(d => d.Id == input.DepartmentId && d.TenantId == tenantId) ?? throw ApiException.NotFound("DEPARTMENT_NOT_FOUND");
+            parent = input.ParentId is { } pid ? await db.Folders.AsNoTracking().FirstOrDefaultAsync(f => f.Id == pid && f.TenantId == tenantId) : null;
+            if (input.ParentId is not null && (parent is null || parent.DepartmentId != dept.Id)) throw ApiException.NotFound("FOLDER_NOT_FOUND");
+            if (folder.DepartmentId == dept.Id && folder.ParentId == parent?.Id) throw ApiException.BadRequest("FOLDER_MOVE_NOOP");
+
+            // Teilbaum ermitteln und exklusiv sperren. Ein parallel angelegter Unterordner (er sperrt seinen Elternordner geteilt)
+            // wird erst nach seinem Commit sichtbar, daher nach dem Sperren erneut ermitteln, bis sich nichts mehr ändert.
+            var locked = new HashSet<Guid>();
+            while (true)
+            {
+                var subtree = await Subtree(tenantId, folder.Id);
+                var fresh = subtree.Where(x => !locked.Contains(x)).OrderBy(x => x).ToArray();
+                if (fresh.Length == 0) break;
+                await db.Database.ExecuteSqlAsync($"SELECT id FROM folders WHERE id = ANY({fresh}) ORDER BY id FOR UPDATE");
+                locked.UnionWith(fresh);
+            }
+            // Nicht in sich selbst oder einen eigenen Unterordner verschieben
+            if (parent is not null && locked.Contains(parent.Id)) throw ApiException.BadRequest("FOLDER_MOVE_INTO_ITSELF");
+
+            ids = locked.ToList();
+            var idArr = ids.ToArray();
+            items = await db.Items.CountAsync(i => i.FolderId != null && idArr.Contains(i.FolderId.Value));
+            var now = DateTime.UtcNow;
+            try
+            {
+                await db.Folders.Where(f => f.Id == folder.Id).ExecuteUpdateAsync(u => u
+                    .SetProperty(f => f.DepartmentId, dept.Id)
+                    .SetProperty(f => f.ParentId, parent != null ? parent.Id : null)
+                    .SetProperty(f => f.UpdatedAt, now));
+            }
+            catch (Exception e) when (e is Npgsql.PostgresException { SqlState: "23505" } || (e is DbUpdateException d && OrgHelpers.IsUniqueViolation(d)))
+            {
+                throw ApiException.Conflict("NAME_EXISTS");
+            }
+            if (ids.Count > 1)
+                await db.Folders.Where(f => idArr.Contains(f.Id) && f.Id != folder.Id).ExecuteUpdateAsync(u => u
+                    .SetProperty(f => f.DepartmentId, dept.Id)
+                    .SetProperty(f => f.UpdatedAt, now));
+            // Wer am neuen Ort keinen Zugriff mehr hat, verliert seine Schlüssel; die Ordner werden zur Erneuerung markiert
+            (removedKeys, _) = await perms.PruneKeys(tenantId);
+            await tx.CommitAsync();
+        }
+        await audit.Log(new AuditEntry("folder.moved",
+            TenantId: tenantId,
+            Actor: Actor.Of(Auth.User),
+            TargetType: "folder",
+            TargetId: folder.Id.ToString(),
+            Metadata: new
+            {
+                name = folder.Name,
+                fromDepartmentId = folder.DepartmentId,
+                fromParentId = folder.ParentId,
+                toDepartmentId = dept.Id,
+                toParentId = parent?.Id,
+                subfolders = ids.Count - 1,
+                items,
+                removedFolderKeys = removedKeys,
+            },
+            Meta: Meta));
+        return new { ok = true, subfolders = ids.Count - 1, items, removedFolderKeys = removedKeys };
     }
 
     [HttpDelete("folders/{id}")]

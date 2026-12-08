@@ -86,6 +86,13 @@ public sealed class FolderUpdateDto
     public bool? InheritPermissions { get; init; }
 }
 
+public sealed class FolderMoveDto
+{
+    public required Guid DepartmentId { get; init; }
+    /// <summary>Neuer Elternordner in der Zielabteilung; leer = oberste Ebene.</summary>
+    public Guid? ParentId { get; init; }
+}
+
 public sealed class SecretItemDto
 {
     public required Guid Id { get; init; }
