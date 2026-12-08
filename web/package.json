@@ -1,6 +1,6 @@
 {
   "name": "bastion-web",
-  "version": "2.14.0",
+  "version": "2.15.0",
   "description": "Bastion password vault - web client",
   "scripts": {
     "dev": "vite",
