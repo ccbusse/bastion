@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Building2, CornerDownRight, Folder, FolderPlus, KeyRound, Pencil, Plus, Shield, Trash2, Unlink } from 'lucide-react';
+import { Building2, CornerDownRight, Folder, FolderInput, FolderPlus, KeyRound, Pencil, Plus, Shield, Trash2, Unlink } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Badge, Button, Card, Checkbox, ConfirmModal, EmptyState, ErrorAlert, Field, IconButton, Input, Modal, PageHeader, Select, Spinner, Textarea, useErrorMessage } from '../../components/ui';
@@ -17,6 +17,7 @@ type Editing =
   | { kind: 'perms'; scopeType: ScopeType; id: string; title: string }
   | { kind: 'deleteDept'; dept: DepartmentInfo }
   | { kind: 'deleteFolder'; folder: FolderInfo }
+  | { kind: 'move'; dept: DepartmentInfo; folder: FolderInfo }
   | { kind: 'rotate'; folder: FolderInfo }
   | { kind: 'rotateUnreadable'; folder: FolderInfo; items: UnreadableItem[] }
   | { kind: 'rotateAll'; folders: FolderInfo[] }
@@ -135,6 +136,97 @@ function FolderModal({ dept, folder, parent, onClose }: { dept: DepartmentInfo; 
           <Textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
         </Field>
         <Checkbox label={t('structure.inherit')} hint={t(parent ? 'structure.inheritParentHint' : 'structure.inheritHint')} checked={inherit} onChange={setInherit} />
+      </div>
+    </Modal>
+  );
+}
+
+/** Ordner samt Unterordnern und Einträgen in eine andere Abteilung (bzw. unter einen anderen Ordner) verschieben. Nur Tenant-Admins. */
+function MoveFolderModal({ dept, folder, departments, onClose, onDone }: { dept: DepartmentInfo; folder: FolderInfo; departments: DepartmentInfo[]; onClose: () => void; onDone: (r: RotationResult) => void }) {
+  const { t } = useTranslation();
+  const qc = useQueryClient();
+  const { info, keys } = useUnlocked();
+  const [targetId, setTargetId] = useState(departments.find((d) => d.id !== dept.id)?.id ?? dept.id);
+  const [parentId, setParentId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const target = departments.find((d) => d.id === targetId);
+
+  // Der Ordner selbst und seine Unterordner kommen als Ziel nicht in Frage
+  const subtree = new Set([folder.id]);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const f of dept.folders) {
+      if (f.parentId && subtree.has(f.parentId) && !subtree.has(f.id)) {
+        subtree.add(f.id);
+        grew = true;
+      }
+    }
+  }
+  const parents = (target?.folders ?? []).filter((f) => !subtree.has(f.id));
+  const unchanged = targetId === dept.id && (parentId || null) === folder.parentId;
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await post(`/folders/${folder.id}/move`, { departmentId: targetId, parentId: parentId || null });
+      // Schlüssel an neu Berechtigte verteilen und Ordner erneuern, deren Schlüssel jemandem entzogen wurde
+      const r = await afterAccessChange(info, keys);
+      await Promise.all(['structure', 'items'].map((k) => qc.invalidateQueries({ queryKey: [k] })));
+      onDone(r);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={() => !busy && onClose()}
+      title={t('structure.moveTitle', { name: folder.name })}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose} disabled={busy}>
+            {t('common.cancel')}
+          </Button>
+          <Button onClick={submit} loading={busy} disabled={!target || unchanged}>
+            {t('structure.move')}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <ErrorAlert error={error} />
+        <p className="text-sm text-slate-600">{t('structure.moveText', { name: `${dept.name} / ${folder.path}` })}</p>
+        <Field label={t('structure.moveTargetDepartment')}>
+          <Select
+            value={targetId}
+            onChange={(e) => {
+              setTargetId(e.target.value);
+              setParentId('');
+            }}
+          >
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t('structure.moveTargetParent')}>
+          <Select value={parentId} onChange={(e) => setParentId(e.target.value)}>
+            <option value="">{t('structure.moveTopLevel')}</option>
+            {parents.map((f) => (
+              <option key={f.id} value={f.id}>
+                {f.path}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Alert kind="warning">{t('structure.moveHint')}</Alert>
       </div>
     </Modal>
   );
@@ -273,7 +365,9 @@ export function StructurePage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number; current: string } | null>(null);
   const [skipped, setSkipped] = useState<string[]>([]);
+  const [moveRotation, setMoveRotation] = useState<RotationResult | null>(null);
   const canStructure = !!structure.data?.canManageStructure;
+  const isTenantAdmin = info.permissions.isTenantAdmin;
   const candidates = rotationCandidates(structure.data?.departments ?? []);
 
   /**
@@ -374,6 +468,7 @@ export function StructurePage() {
           {notice}
         </Alert>
       )}
+      <RotationNotice result={moveRotation} onClose={() => setMoveRotation(null)} className="mb-4" />
       {skipped.length > 0 && (
         <Alert kind="warning" className="mb-4" title={t('structure.rotateAllSkipped', { count: skipped.length })}>
           {skipped.join(', ')}
@@ -470,6 +565,11 @@ export function StructurePage() {
                             </IconButton>
                           </>
                         )}
+                        {isTenantAdmin && (
+                          <IconButton label={t('structure.move')} onClick={() => setEditing({ kind: 'move', dept: d, folder: f })}>
+                            <FolderInput className="h-4 w-4" />
+                          </IconButton>
+                        )}
                         {d.canManage && (
                           <IconButton label={t('common.delete')} onClick={() => setEditing({ kind: 'deleteFolder', folder: f })}>
                             <Trash2 className="h-4 w-4" />
@@ -487,6 +587,20 @@ export function StructurePage() {
 
       {editing?.kind === 'dept' && <DepartmentModal dept={editing.dept} onClose={() => setEditing(null)} />}
       {editing?.kind === 'folder' && <FolderModal dept={editing.dept} folder={editing.folder} parent={editing.parent} onClose={() => setEditing(null)} />}
+      {editing?.kind === 'move' && (
+        <MoveFolderModal
+          dept={editing.dept}
+          folder={editing.folder}
+          departments={structure.data?.departments ?? []}
+          onClose={() => setEditing(null)}
+          onDone={(r) => {
+            setError(null);
+            setMoveRotation(r);
+            setNotice(t('structure.moveDone', { name: editing.folder.name }));
+            setEditing(null);
+          }}
+        />
+      )}
       {editing?.kind === 'perms' && <PermissionsModal scopeType={editing.scopeType} id={editing.id} title={editing.title} onClose={() => setEditing(null)} />}
       {editing?.kind === 'deleteDept' && (
         <ConfirmModal open danger loading={busy} title={t('structure.deleteDepartment')} confirmLabel={t('common.delete')} onClose={() => setEditing(null)} onConfirm={() => remove(`/departments/${editing.dept.id}`)}>

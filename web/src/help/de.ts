@@ -278,6 +278,9 @@ export const articlesDe: Article[] = [
       { tip: 'Für vertrauliche Ordner (z. B. „Gehälter“) die Vererbung abschalten. Dann haben nur direkt berechtigte Benutzer und Tenant-Admins Zugriff.' },
       { h: 'Rechte vergeben' },
       { p: 'Über **Rechte** an einer Abteilung oder einem Ordner geben Sie Benutzern eine Zugriffsstufe (Betrachter, Leser, Bearbeiter, Manager) für genau diese Ebene. Der Ordnerschlüssel wird automatisch an neu Berechtigte verteilt.' },
+      { h: 'Verschieben' },
+      { p: 'Tenant-Admins können einen Ordner über **Verschieben** samt Unterordnern und Einträgen in eine andere Abteilung oder unter einen anderen Ordner verschieben. Die Rechte richten sich danach nach dem neuen Ort: Berechtigte der Zielabteilung erhalten den Ordnerschlüssel automatisch, Berechtigte der bisherigen Abteilung verlieren den Zugriff. Direkt am Ordner vergebene Rechte bleiben erhalten.' },
+      { tip: 'Wer durch das Verschieben den Zugriff verliert, kennt den bisherigen Schlüssel. Bastion erneuert die betroffenen Ordnerschlüssel deshalb direkt im Anschluss.' },
       { h: 'Löschen' },
       { list: [
         'Eine Abteilung lässt sich nur löschen, wenn sie leer ist.',
