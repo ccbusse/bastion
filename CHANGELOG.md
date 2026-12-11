@@ -7,6 +7,8 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+## [2.15.1] – 2026-12-11
+
 ### Sicherheit
 - **.NET-Laufzeit 10.0.16:** Das Server-Image enthält jetzt .NET 10.0.16 statt 10.0.15. Behoben werden damit Denial-of-Service-Lücken in .NET und ASP.NET Core (CVE-2026-128145, CVE-2026-133285, CVE-2026-133289, CVE-2026-133298, CVE-2026-136568) und eine Rechteausweitung in ASP.NET Core (CVE-2026-133290). Update empfohlen.
 
