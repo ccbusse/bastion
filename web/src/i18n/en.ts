@@ -197,6 +197,7 @@ export const en: Translation = {
     title: 'Sign in',
     subtitle: 'Sign in with your email address and master password.',
     submit: 'Sign in',
+    rememberEmail: 'Remember email address on this device',
     deriving: 'Deriving keys …',
     zeroKnowledgeHint: 'Your master password never leaves your device. It is processed locally with Argon2id.',
     setupRequired: 'Bastion has not been set up yet.',
