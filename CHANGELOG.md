@@ -7,6 +7,8 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+## [2.16.0] – 2026-12-11
+
 ### Neu
 - **E-Mail-Adresse merken:** Auf der Anmeldeseite lässt sich die E-Mail-Adresse per Checkbox auf dem Gerät speichern (nur im Browser, standardmäßig aus). Beim nächsten Besuch ist sie vorausgefüllt und der Cursor steht direkt im Masterpasswort-Feld. Haken entfernen und anmelden löscht sie wieder.
 
