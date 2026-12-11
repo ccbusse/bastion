@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 # Basis-Images per Digest fixiert (reproduzierbar, Schutz vor ausgetauschten Tags). Aktualisieren: Digest des neuen Tags eintragen.
 # ---------- Web-Client bauen ----------
-FROM node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS web-build
+FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS web-build
 WORKDIR /build/web
 COPY VERSION /build/VERSION
 COPY web/package.json web/package-lock.json ./
@@ -10,7 +10,7 @@ COPY web/ ./
 RUN npm run build
 
 # ---------- Browser-Erweiterung bauen (nutzt die Krypto-Module des Web-Clients) ----------
-FROM node:24-trixie-slim@sha256:4d00acb4bcc42c454c4eb801526f7ad7f772ea3bd4fd168c5cc2e384abcbb9d4 AS extension-build
+FROM node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143 AS extension-build
 RUN apt-get update && apt-get install -y --no-install-recommends zip && rm -rf /var/lib/apt/lists/*
 WORKDIR /build/extension
 COPY VERSION /build/VERSION
