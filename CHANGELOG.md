@@ -7,6 +7,12 @@ Neue Einträge kommen unter *Unveröffentlicht*; `scripts/release.sh X.Y.Z` mach
 
 ## [Unveröffentlicht]
 
+### Neu
+- **E-Mail-Adresse merken:** Auf der Anmeldeseite lässt sich die E-Mail-Adresse per Checkbox auf dem Gerät speichern (nur im Browser, standardmäßig aus). Beim nächsten Besuch ist sie vorausgefüllt und der Cursor steht direkt im Masterpasswort-Feld. Haken entfernen und anmelden löscht sie wieder.
+
+### Geändert
+- Seitenleiste: Abteilungen und Tenant-Auswahl heben sich mit hellerem Hintergrund und Rahmen besser vom Untergrund ab.
+
 ## [2.15.1] – 2026-12-11
 
 ### Sicherheit

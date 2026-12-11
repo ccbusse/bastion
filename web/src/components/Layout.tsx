@@ -215,8 +215,8 @@ function TenantSwitcher({ onNavigate }: { onNavigate: () => void }) {
         aria-haspopup="listbox"
         aria-expanded={open}
         className={cx(
-          'flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5 text-left transition-colors',
-          canOpen && 'hover:border-white/20 hover:bg-white/10',
+          'flex w-full items-center gap-2 rounded-lg border border-white/10 bg-white/[0.08] px-3 py-2.5 text-left transition-colors',
+          canOpen && 'hover:border-white/20 hover:bg-white/[0.12]',
         )}
       >
         <span className="min-w-0 flex-1">
@@ -323,12 +323,12 @@ function VaultNav() {
               const hits = search.deptHits.get(d.id) ?? 0;
               const mark = search.deptMatch.has(d.id) ? 'search-nav-strong' : hits ? 'search-nav-soft' : '';
               return (
-                <div key={d.id} className="mx-0.5 rounded-lg bg-white/[0.04] p-0.5">
+                <div key={d.id} className="mx-0.5 rounded-lg border border-white/10 bg-white/[0.08] p-0.5">
                   <button
                     type="button"
                     aria-expanded={expanded}
                     onClick={() => (search.q ? setSearchOpen(d.id, !expanded) : setOpen((o) => ({ ...o, [d.id]: !expanded })))}
-                    className={cx('flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-white hover:bg-white/5', mark)}
+                    className={cx('flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left text-sm font-medium text-white hover:bg-white/10', mark)}
                   >
                     <Building2 className={cx(ic, 'shrink-0 text-brand-300')} />
                     <span className="min-w-0 flex-1 truncate">

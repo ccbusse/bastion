@@ -195,6 +195,7 @@ export const de = {
     title: 'Anmelden',
     subtitle: 'Melden Sie sich mit Ihrer E-Mail-Adresse und Ihrem Masterpasswort an.',
     submit: 'Anmelden',
+    rememberEmail: 'E-Mail-Adresse auf diesem Gerät merken',
     deriving: 'Schlüssel werden abgeleitet …',
     zeroKnowledgeHint: 'Ihr Masterpasswort verlässt niemals Ihr Gerät. Es wird lokal mit Argon2id verarbeitet.',
     setupRequired: 'Bastion ist noch nicht eingerichtet.',
