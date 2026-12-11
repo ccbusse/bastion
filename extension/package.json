@@ -13,22 +13,22 @@
   },
   "license": "AGPL-3.0-or-later",
   "dependencies": {
-    "@fontsource-variable/manrope": "^5.3.0",
+    "@fontsource-variable/manrope": "^5.3.2",
     "hash-wasm": "^4.13.0",
-    "lucide-react": "^1.81.0",
+    "lucide-react": "^1.89.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/chrome": "^0.3.8",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^24.19.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
-    "vite": "^8.4.0"
+    "vite": "^8.4.2"
   }
 }
